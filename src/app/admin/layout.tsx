@@ -26,7 +26,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const [admin, setAdmin] = useState<{ email: string; name: string; role: string } | null>(null);
 
   useEffect(() => {
-    if (admin) return;
+    if (pathname === '/admin/login' || admin) return;
     async function loadAdmin() {
       try {
         const res = await fetch('/api/admin/auth');
@@ -286,7 +286,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                     {admin?.name || (isSuperAdmin ? 'Super Admin' : 'Platform Admin')}
                   </div>
                   <div className="text-[10px] text-[#6B7280] dark:text-[#A0A8B8] font-mono truncate">
-                    {admin?.email || 'studiodeskapp@gmail.com'}
+                    {admin?.email || 'Loading...'}
                   </div>
                   <div className="text-[9px] font-bold text-[#8C5E2E] dark:text-[#D4A77F] uppercase tracking-wider">
                     {isSuperAdmin ? '👑 Full Root Admin' : '🛡️ Salons & Analytics'}
@@ -384,9 +384,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 </div>
                 <div
                   className="text-[11px] text-[#6B7280] dark:text-[#A0A8B8] font-mono truncate"
-                  title={admin?.email || 'studiodeskapp@gmail.com'}
+                  title={admin?.email || 'Admin'}
                 >
-                  {admin?.email || 'studiodeskapp@gmail.com'}
+                  {admin?.email || 'Loading...'}
                 </div>
                 <div className="text-[9px] font-bold text-[#8C5E2E] dark:text-[#D4A77F] uppercase tracking-wider">
                   {isSuperAdmin ? '👑 Full Root Admin' : '🛡️ Salons & Analytics'}

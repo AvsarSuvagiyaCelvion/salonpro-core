@@ -24,19 +24,19 @@ StudioDesk operates three strictly isolated authentication realms powered by `jo
 The proxy middleware intercepts every incoming HTTP request and performs:
 1. **Subdomain Extraction**: Resolves tenant slugs from headers:
    - Local development: `<slug>.localhost:3000`
-   - Production root domain: `<slug>.studiodeskapp.com` (or `<slug>.studiodeskapp.com`)
+   - Production root domain: `<slug>.<NEXT_PUBLIC_ROOT_DOMAIN>`
    - Vercel preview URLs: `<slug>.<project>.vercel.app`
-2. **Custom Domain Resolution**: Resolves third-party vanity domains (e.g. `booking.salonglam.com`) against `salons.custom_domain` with `custom_domain_verified = true` (backed by a 60-second in-memory cache).
+2. **Custom Domain Resolution**: Resolves third-party vanity domains (e.g. `booking.salonglam.com`) against `salons.custom_domain` with `custom_domain_verified = true` (backed by a 60-second in-memory cache). Standard platform hosts (`localhost`, `127.0.0.1`, `*.vercel.app`, `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_ROOT_DOMAIN`) bypass custom-domain lookup, and unverified/unknown hosts never self-redirect in a loop when `NEXT_PUBLIC_ROOT_DOMAIN` is unset.
 3. **Internal URL Rewriting**:
-   - `GET /` on a tenant subdomain rewrites internally to `/[slug]` (public booking wizard).
+   - `GET /` on a tenant subdomain or verified custom domain rewrites internally to `/[slug]` (public booking wizard).
    - `GET /book` rewrites internally to `/book/[slug]`.
 4. **Header Forwarding**: Strips incoming spoofed client headers and sets sanitized downstream headers:
    - `x-tenant-slug`: The resolved salon slug.
    - `x-current-host`: The incoming Host header.
 5. **Route Protection**:
-   - `/admin/*`: Redirects to `/admin/login` if `StudioDesk_admin_session` is missing.
-   - `/app/*`: Redirects to `/login` if `StudioDesk_session` is missing.
-   - `/api/*`: Checks `PUBLIC_API_PREFIXES` whitelist; otherwise requires a valid tenant or admin session.
+   - `/admin/*`: Redirects to `/admin/login` if `studiodesk_admin_session` is missing.
+   - `/app/*`: Redirects to `/login` if `studiodesk_session` is missing.
+   - `/api/*`: Checks `PUBLIC_API_PREFIXES` and `PUBLIC_EXACT_API_PATHS` (`/api/salons`); otherwise requires a valid tenant or admin session.
 
 ---
 
@@ -47,8 +47,10 @@ The proxy middleware intercepts every incoming HTTP request and performs:
 - **`staff`**: Operational floor authority. Can view appointments, manage live sessions, add services/products, and complete POS billing. Blocked from viewing business commission reports, modifying salon settings, or changing plans.
 - **`customer`**: Self-service client authority. Can view personal appointments and receipts, cancel or reschedule bookings within policy windows.
 
-### Role Re-verification
-In `requireTenant()`, the user's role is not blindly trusted from the JWT: it re-queries `users.role` from PostgreSQL (with a 60-second in-memory cache `userAuthCache`) to immediately enforce role downgrades or account deactivations without overloading the database.
+### Role Re-verification & Protocol-Aware Cookies
+- In `requireTenant()`, the user's role is not blindly trusted from the JWT: it re-queries `users.role` and `is_active` from PostgreSQL (with a 60-second in-memory cache `userAuthCache`) to immediately enforce role downgrades or account deactivations.
+- In `requireAdmin()` and `GET /api/admin/auth`, the administrator's email is re-verified against `platform_admins` (`is_active = true` and authoritative `role` column) on every check so deactivated or demoted admins cannot reuse existing tokens.
+- Auth cookies use `isSecureRequest(request)` (`src/lib/http.ts`) checking `x-forwarded-proto` / URL protocol so HTTPS deployments always enforce `Secure` cookies while local HTTP testing also works cleanly.
 
 ### Error Handling & RFC HTTP Responses (`src/lib/http.ts`, `src/app/error.tsx`, `src/app/not-found.tsx`)
 - **Centralized API Error Handler (`serverError`)**:

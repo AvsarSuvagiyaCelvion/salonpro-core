@@ -339,9 +339,51 @@ export async function requireAdmin(
       };
     }
 
-    const adminRole = payload.role || 'platform_admin';
+    // Re-verify authoritative status and role against platform_admins table
+    let authoritativeRole = payload.role || 'platform_admin';
+    let authoritativeEmail = payload.email;
 
-    if (options?.requireSuperAdmin && adminRole !== 'super_admin') {
+    try {
+      const adminRes = await query(
+        `SELECT email, role, is_active FROM platform_admins WHERE LOWER(email) = $1 LIMIT 1`,
+        [payload.email.toLowerCase().trim()]
+      );
+
+      if (adminRes.rows.length === 0) {
+        return {
+          admin: null,
+          error: NextResponse.json(
+            { error: 'Unauthorized: Admin account not found' },
+            { status: 401 }
+          ),
+        };
+      }
+
+      const row = adminRes.rows[0];
+      if (!row.is_active) {
+        return {
+          admin: null,
+          error: NextResponse.json(
+            { error: 'Forbidden: This admin account has been deactivated', code: 'ADMIN_INACTIVE' },
+            { status: 403 }
+          ),
+        };
+      }
+
+      authoritativeEmail = row.email;
+      authoritativeRole = row.role === 'super_admin' ? 'super_admin' : 'platform_admin';
+    } catch (dbErr) {
+      console.error('Failed to verify admin account against DB:', dbErr);
+      return {
+        admin: null,
+        error: NextResponse.json(
+          { error: 'Unauthorized: Admin verification failed' },
+          { status: 401 }
+        ),
+      };
+    }
+
+    if (options?.requireSuperAdmin && authoritativeRole !== 'super_admin') {
       return {
         admin: null,
         error: NextResponse.json(
@@ -353,8 +395,8 @@ export async function requireAdmin(
 
     return {
       admin: {
-        email: payload.email,
-        role: adminRole,
+        email: authoritativeEmail,
+        role: authoritativeRole,
       },
       error: null,
     };

@@ -28,6 +28,7 @@ interface Service {
 
 export default function ServicesPage() {
   const [services, setServices] = useState<Service[]>([]);
+  const [userRole, setUserRole] = useState<'owner' | 'staff'>('owner');
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
@@ -60,6 +61,12 @@ export default function ServicesPage() {
   const [formOnline, setFormOnline] = useState(true);
 
   useEffect(() => {
+    try {
+      const u = localStorage.getItem('studiodesk_user_info');
+      if (u && JSON.parse(u)?.role === 'staff') {
+        setUserRole('staff');
+      }
+    } catch {}
     fetchServices();
   }, []);
 
@@ -215,13 +222,15 @@ export default function ServicesPage() {
           </p>
         </div>
 
-        <button
-          onClick={openAddModal}
-          className="inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#D4A77F] hover:bg-[#B8905F] text-[#080B12] font-bold text-xs shadow-md shadow-[#D4A77F]/20 transition-all cursor-pointer w-full sm:w-auto"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Add New Service</span>
-        </button>
+        {userRole === 'owner' && (
+          <button
+            onClick={openAddModal}
+            className="inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#D4A77F] hover:bg-[#B8905F] text-[#080B12] font-bold text-xs shadow-md shadow-[#D4A77F]/20 transition-all cursor-pointer w-full sm:w-auto"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Add New Service</span>
+          </button>
+        )}
       </div>
 
       {/* Alert Messages */}
@@ -297,7 +306,7 @@ export default function ServicesPage() {
                   <th className="py-3 px-4">Duration</th>
                   <th className="py-3 px-4">Price</th>
                   <th className="py-3 px-4 text-center">Online Booking</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
+                  {userRole === 'owner' && <th className="py-3 px-4 text-right">Actions</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-neutral-100 dark:divide-[#2A2F3A]">
@@ -329,11 +338,11 @@ export default function ServicesPage() {
                     </td>
                     <td className="py-3 px-4 text-center">
                       <button
-                        disabled={togglingId === service.id}
-                        onClick={() => handleToggleOnline(service.id, service.online_enabled)}
+                        disabled={togglingId === service.id || userRole !== 'owner'}
+                        onClick={() => userRole === 'owner' && handleToggleOnline(service.id, service.online_enabled)}
                         className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold transition-all ${
-                          togglingId === service.id
-                            ? 'opacity-50 cursor-not-allowed'
+                          togglingId === service.id || userRole !== 'owner'
+                            ? 'opacity-70 cursor-not-allowed'
                             : 'cursor-pointer'
                         } ${
                           service.online_enabled
@@ -353,27 +362,29 @@ export default function ServicesPage() {
                         <span>{service.online_enabled ? 'Available' : 'Hidden'}</span>
                       </button>
                     </td>
-                    <td className="py-3 px-4 text-right space-x-1">
-                      <button
-                        onClick={() => openEditModal(service)}
-                        className="p-1.5 text-neutral-500 hover:text-[#D4A77F] hover:bg-[#D4A77F]/10 rounded-lg transition-colors cursor-pointer"
-                        title="Edit service"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        disabled={deletingId === service.id}
-                        onClick={() => handleDelete(service.id)}
-                        className="p-1.5 text-neutral-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                        title="Delete service"
-                      >
-                        {deletingId === service.id ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin text-red-500" />
-                        ) : (
-                          <Trash2 className="w-3.5 h-3.5" />
-                        )}
-                      </button>
-                    </td>
+                    {userRole === 'owner' && (
+                      <td className="py-3 px-4 text-right space-x-1">
+                        <button
+                          onClick={() => openEditModal(service)}
+                          className="p-1.5 text-neutral-500 hover:text-[#D4A77F] hover:bg-[#D4A77F]/10 rounded-lg transition-colors cursor-pointer"
+                          title="Edit service"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          disabled={deletingId === service.id}
+                          onClick={() => handleDelete(service.id)}
+                          className="p-1.5 text-neutral-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                          title="Delete service"
+                        >
+                          {deletingId === service.id ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-red-500" />
+                          ) : (
+                            <Trash2 className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

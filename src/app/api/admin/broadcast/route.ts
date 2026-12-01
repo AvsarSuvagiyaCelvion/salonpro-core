@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
         s.trial_ends_at,
         s.created_at,
         u.email as owner_email,
-        u.name as owner_name
+        u.full_name as owner_name
       FROM salons s
       LEFT JOIN users u ON u.salon_id = s.id AND u.role = 'owner'
       ORDER BY s.created_at DESC
@@ -100,7 +100,7 @@ export async function POST(request: NextRequest) {
     // 1. Fetch target salons
     let salonsQuery = `
       SELECT s.id, s.name as salon_name, s.phone as salon_phone, s.plan, s.trial_ends_at, 
-             s.subscription_status, s.is_active, u.name as owner_name
+             s.subscription_status, s.is_active, u.full_name as owner_name
       FROM salons s
       LEFT JOIN users u ON u.salon_id = s.id AND u.role = 'owner'
       WHERE s.phone IS NOT NULL AND TRIM(s.phone) != ''

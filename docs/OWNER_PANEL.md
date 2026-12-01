@@ -67,7 +67,8 @@ The Owner Panel is the operational ERP system for salon owners, managers, and st
 | `/api/products` | `GET`, `POST` | `src/app/api/products/route.ts` | `StudioDesk_session` | Lists inventory products or adds new retail product. |
 | `/api/products/[id]` | `PATCH`, `DELETE` | `src/app/api/products/[id]/route.ts` | `StudioDesk_session` | Updates product inventory levels, price, or details. |
 | `/api/products/sell` | `POST` | `src/app/api/products/sell/route.ts` | `StudioDesk_session` | Direct POS sale for retail products without service session. |
-| `/api/staff` | `GET`, `POST` | `src/app/api/staff/route.ts` | `StudioDesk_session` | Lists staff or creates new stylist profile. Enforces plan staff limits. |
+| `/api/staff` | `GET`, `POST` | `src/app/api/staff/route.ts` | `studiodesk_session` | Lists staff (commissions masked for non-owners) or creates new stylist profile. Enforces plan staff limits. |
+| `/api/staff/accounts` | `GET`, `POST`, `PATCH`, `DELETE` | `src/app/api/staff/accounts/route.ts` | `studiodesk_session` (Role: `owner`) | Manages restricted Staff Panel login accounts (`users` with `role = 'staff'`) scoped to the salon: create, toggle active, reset password, delete. |
 | `/api/staff/[id]` | `PATCH`, `DELETE` | `src/app/api/staff/[id]/route.ts` | `StudioDesk_session` | Updates stylist roles, commission percentages, or deletes staff. |
 | `/api/staff/[id]/shifts` | `GET`, `PUT` | `src/app/api/staff/[id]/shifts/route.ts` | `StudioDesk_session` (Role: `owner`) | `GET` fetches 7-day weekly shifts for a stylist (falls back to salon hours if not set) and salon operating window. `PUT` updates weekly shifts (0=Sunday to 6=Saturday), validates shifts lie within salon operating hours, and returns a non-destructive warning list of existing appointments conflicting with shortened shifts / off days. Rate-limited to 30 requests / 15 min. |
 | `/api/staff/[id]/leaves` | `GET`, `POST`, `DELETE` | `src/app/api/staff/[id]/leaves/route.ts` | `StudioDesk_session` (Role: `owner`) | `GET` lists planned leaves for a stylist. `POST` adds leave (`from_date`, `to_date`, `reason` max 120 chars) and returns existing scheduled appointment conflicts as non-destructive warnings. `DELETE` removes a planned leave by `leaveId`. Rate-limited to 30 requests / 15 min. |
@@ -90,7 +91,7 @@ The Owner Panel is the operational ERP system for salon owners, managers, and st
 | `/api/media/[...path]` | `GET` | `src/app/api/media/[...path]/route.ts` | Public Asset | Public media asset endpoint serving stored salon logos, avatars, and gallery photos directly with immutable HTTP caching. |
 | `/api/holidays` | `GET`, `POST` | `src/app/api/holidays/route.ts` | `StudioDesk_session` (Role: `owner`) | Lists or adds temporary salon closures and holidays. |
 | `/api/holidays/[id]` | `DELETE` | `src/app/api/holidays/[id]/route.ts` | `StudioDesk_session` (Role: `owner`) | Deletes a salon closure date. |
-| `/api/subscription` | `GET` | `src/app/api/subscription/route.ts` | `StudioDesk_session` | Fetches active subscription details and trial status. |
+| `/api/subscription` | `GET`, `POST` | `src/app/api/subscription/route.ts` | `studiodesk_session` (Role: `owner`) | `GET` fetches active subscription details and trial status. `POST` blocks unpaid client self-upgrades (`403 PAYMENT_VERIFICATION_REQUIRED` for non-demo tenants; Paywall Lockout and Upgrade modals route to `/app/subscription?plan=...`). |
 | `/api/subscription/payments` | `GET` | `src/app/api/subscription/payments/route.ts` | `StudioDesk_session` | Fetches Razorpay payment history for the salon. |
 | `/api/subscription/razorpay/create-order` | `POST` | `src/app/api/subscription/razorpay/create-order/route.ts` | `StudioDesk_session` | Generates Razorpay Order ID for subscription payment. |
 | `/api/subscription/razorpay/verify` | `POST` | `src/app/api/subscription/razorpay/verify/route.ts` | `StudioDesk_session` | Verifies Razorpay payment signature and updates plan in database. |
@@ -203,15 +204,15 @@ The Owner Panel is the operational ERP system for salon owners, managers, and st
 
 ## 7. Business Rules and Edge Cases
 - **Tenant Isolation**: Every database query strictly filters by `salon_id = auth.session.salonId`. `salon_id` is never read from request body.
-- **Role Enforcement**:
-  - `owner`: Has access to all settings, subscriptions, staff commissions, and deletions.
-  - `staff`: Blocked from viewing financial reports, changing salon settings, or modifying subscriptions (`requireRole(session, ['owner'])` returns 403).
+- **Role Enforcement & Staff Panel**:
+  - `owner`: Full access to settings, subscriptions, staff roster + Staff Panel login accounts (`/api/staff/accounts`), financial reports, and deletions.
+  - `staff`: Allowed floor access (Dashboard, Live Studio, Appointments, Billing, Customers, Retail Product Sales, read-only Services/Staff without commissions, Expenses, and own password reset). Owner-only sidebar items (`Reports`, `Marketing & WhatsApp`, `Subscription & Plans`) are hidden in `AppLayout`, and backend routes enforce `requireRole(session, ['owner'])` -> HTTP 403.
 - **Subscription Gates**:
   - Gated by `src/lib/plan.ts`.
   - Basic: Max 3 staff, max 30 services, no logo upload, no custom domain, no export, no reviews management/showcase.
   - Pro: Max 10 staff, max 100 services, logo upload enabled, commission reports, memberships, export enabled, reviews management and public ratings showcase enabled.
   - Premium: Unlimited staff/services, custom domains, all features enabled.
-  - Expired subscriptions return HTTP 402, redirecting owner to `/app/subscription`.
+  - Expired subscriptions return HTTP 402; `AppLayout` permits `/app/subscription` access during lockout so owners can settle payment and renew.
 - **Demo Salon**: The demo salon `dixa-beauty-salon` allows instant one-click login via `/api/demo/owner-login` without entering a password.
 - **Appointments Table Schema**: The `appointments` table has **no** `updated_at` column. Do not write to it.
 - **Navigation Architecture (Mobile)**: Mobile navigation uses the responsive slide-out drawer exclusively (accessible from the top header hamburger menu). The mobile bottom dock navigation bar was retired to reclaim 96px vertical viewport real estate and avoid UI clipping.

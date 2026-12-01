@@ -1,4 +1,4 @@
-import { serverError } from '@/lib/http';
+import { serverError, isSecureRequest } from '@/lib/http';
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import crypto from 'crypto';
@@ -31,22 +31,27 @@ export async function GET() {
 
     let adminName = payload.role === 'super_admin' ? 'Platform Super Admin' : 'Platform Admin';
     let adminRole = payload.role || 'platform_admin';
+    let adminEmail = payload.email;
 
     try {
       const dbAdmin = await query(
-        `SELECT name, role FROM platform_admins WHERE LOWER(email) = $1 LIMIT 1`,
-        [payload.email.toLowerCase()]
+        `SELECT email, name, role, is_active FROM platform_admins WHERE LOWER(email) = $1 LIMIT 1`,
+        [payload.email.toLowerCase().trim()]
       );
-      if (dbAdmin.rows.length > 0) {
-        adminName = dbAdmin.rows[0].name || adminName;
-        adminRole = dbAdmin.rows[0].role || adminRole;
+      if (dbAdmin.rows.length === 0 || !dbAdmin.rows[0].is_active) {
+        return NextResponse.json({ loggedIn: false });
       }
-    } catch {}
+      adminEmail = dbAdmin.rows[0].email || adminEmail;
+      adminName = dbAdmin.rows[0].name || adminName;
+      adminRole = dbAdmin.rows[0].role === 'super_admin' ? 'super_admin' : 'platform_admin';
+    } catch {
+      return NextResponse.json({ loggedIn: false });
+    }
 
     return NextResponse.json({
       loggedIn: true,
       admin: {
-        email: payload.email,
+        email: adminEmail,
         role: adminRole,
         name: adminName,
       },
@@ -143,14 +148,34 @@ export async function POST(request: Request) {
       console.error('Database error during admin auth query:', err);
     }
 
-    // 2. Fallback check ONLY against environment variables in development mode
-    // Strictly disallowed and disabled in production to prevent unauthorized bootstrap via env defaults
+    // 2. Env credential provisioning:
+    // - In development: matches ADMIN_EMAIL / ADMIN_PASSWORD when DB doesn't have the row yet
+    // - In production: permitted ONLY for initial first-time bootstrap when ZERO active super_admins exist in DB
     const isProduction = process.env.NODE_ENV === 'production';
-    const envAdminEmail = !isProduction ? process.env.ADMIN_EMAIL?.trim().toLowerCase() : null;
-    const envAdminPassword = !isProduction ? process.env.ADMIN_PASSWORD?.trim() : null;
+    let allowEnvProvision = !isProduction;
+    if (isProduction && !authenticatedAdmin) {
+      try {
+        const activeSuperRes = await query(
+          `SELECT COUNT(*) as cnt FROM platform_admins WHERE role = 'super_admin' AND is_active = true`
+        );
+        allowEnvProvision = parseInt(activeSuperRes.rows[0]?.cnt || '0', 10) === 0;
+      } catch {
+        allowEnvProvision = false;
+      }
+    }
+
+    const envAdminEmail = allowEnvProvision ? process.env.ADMIN_EMAIL?.trim().toLowerCase() : null;
+    const envAdminPassword = allowEnvProvision ? process.env.ADMIN_PASSWORD?.trim() : null;
 
     let isEnvAuthMatch = false;
-    if (!isProduction && !authenticatedAdmin && envAdminEmail && envAdminPassword && cleanEmail === envAdminEmail) {
+    if (
+      allowEnvProvision &&
+      !authenticatedAdmin &&
+      envAdminEmail &&
+      envAdminPassword &&
+      envAdminPassword.length >= 8 &&
+      cleanEmail === envAdminEmail
+    ) {
       const bInput = Buffer.from(cleanPassword);
       const bTarget = Buffer.from(envAdminPassword);
       if (bInput.length === bTarget.length && crypto.timingSafeEqual(bInput, bTarget)) {
@@ -159,13 +184,13 @@ export async function POST(request: Request) {
     }
 
     if (isEnvAuthMatch && envAdminEmail) {
-      // Bootstrap this admin into the database with bcrypt hash (cost factor 12) if not already present
+      // Bootstrap this admin into the database with bcrypt hash (cost factor 12)
       try {
         const hash = await bcrypt.hash(cleanPassword, 12);
         const insertRes = await query(
           `INSERT INTO platform_admins (email, password_hash, name, role, is_active)
            VALUES ($1, $2, 'Primary Super Admin', 'super_admin', true)
-           ON CONFLICT (email) DO UPDATE SET password_hash = $2
+           ON CONFLICT (email) DO UPDATE SET password_hash = $2, is_active = true, role = 'super_admin'
            RETURNING id, email, name, role`,
           [envAdminEmail, hash]
         );
@@ -215,7 +240,7 @@ export async function POST(request: Request) {
       name: ADMIN_COOKIE_NAME,
       value: token,
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
+      secure: isSecureRequest(request),
       sameSite: 'lax',
       path: '/',
       maxAge: 8 * 60 * 60, // 8 hours (aligned with admin session expiry)

@@ -1,4 +1,4 @@
-import { serverError } from '@/lib/http';
+import { serverError, isSecureRequest } from '@/lib/http';
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { requireAdmin } from '@/lib/api-auth';
@@ -70,7 +70,7 @@ export async function POST(request: Request) {
       salonSlug: salon.slug,
     });
 
-    const isProd = process.env.NODE_ENV === 'production';
+    const isSecure = isSecureRequest(request);
     const response = NextResponse.json({
       success: true,
       redirectUrl: '/app',
@@ -89,7 +89,7 @@ export async function POST(request: Request) {
     // 4. Set tenant session cookie for /app access
     response.cookies.set(COOKIE_NAME, sessionToken, {
       httpOnly: true,
-      secure: isProd,
+      secure: isSecure,
       sameSite: 'lax',
       path: '/',
       maxAge: 60 * 60 * 8, // 8 hours
@@ -106,7 +106,7 @@ export async function POST(request: Request) {
 
     response.cookies.set('studiodesk_impersonation', impersonationData, {
       httpOnly: false,
-      secure: isProd,
+      secure: isSecure,
       sameSite: 'lax',
       path: '/',
       maxAge: 60 * 60 * 8,

@@ -42,11 +42,23 @@ const PUBLIC_API_PREFIXES = [
   '/api/subscription/razorpay/webhook',
 ];
 
+const PUBLIC_EXACT_API_PATHS = new Set(['/api/salons']);
+
+function getAppUrlHostname(): string {
+  const raw = (process.env.NEXT_PUBLIC_APP_URL || '').trim();
+  if (!raw) return '';
+  try {
+    return new URL(raw).hostname.toLowerCase();
+  } catch {
+    return raw.replace(/^https?:\/\//i, '').split('/')[0].split(':')[0].toLowerCase();
+  }
+}
+
 /**
  * Extracts the tenant slug from the Host header.
  * Supports:
  * - Localhost dev: <slug>.localhost:3000
- * - Production: <slug>.studiodeskapp.com
+ * - Production: <slug>.<NEXT_PUBLIC_ROOT_DOMAIN>
  * - Vercel previews: <slug>.<project>.vercel.app
  */
 export function extractTenantFromHost(host: string | null): string | null {
@@ -77,7 +89,7 @@ export function extractTenantFromHost(host: string | null): string | null {
     }
   }
 
-  // 3. Vercel deployment preview: e.g. priya.studiodeskapp.vercel.app
+  // 3. Vercel deployment preview: e.g. priya.salonpro-core.vercel.app
   if (hostname.endsWith('.vercel.app')) {
     const parts = hostname.split('.');
     if (parts.length >= 4) {
@@ -120,25 +132,23 @@ export async function proxy(request: NextRequest) {
   const host = request.headers.get('host') || '';
   const hostname = host.split(':')[0].toLowerCase();
   const rootDomain = (process.env.NEXT_PUBLIC_ROOT_DOMAIN || '').toLowerCase();
+  const appUrlHost = getAppUrlHostname();
 
   let tenantSlug = extractTenantFromHost(host);
 
-  // When host is not a subdomain of ROOT_DOMAIN, look up verified custom domain
+  // When host is not a subdomain of ROOT_DOMAIN or the main platform host, check verified custom domains.
+  // Never redirect the main host onto itself when NEXT_PUBLIC_ROOT_DOMAIN is unset.
   if (!tenantSlug) {
     const isStandardHost =
       hostname === 'localhost' ||
       hostname === '127.0.0.1' ||
       hostname.endsWith('.vercel.app') ||
       hostname.endsWith('.localhost') ||
+      (appUrlHost && (hostname === appUrlHost || hostname === `www.${appUrlHost}`)) ||
       (rootDomain && (hostname === rootDomain || hostname === `www.${rootDomain}` || hostname.endsWith(`.${rootDomain}`)));
 
     if (!isStandardHost) {
       tenantSlug = await resolveCustomDomain(hostname);
-      if (!tenantSlug && !pathname.startsWith('/api/')) {
-        // If unverified or not found, redirect to the root landing page on current host
-        const redirectUrl = new URL('/', request.url);
-        return NextResponse.redirect(redirectUrl);
-      }
     }
   }
 
@@ -216,9 +226,8 @@ export async function proxy(request: NextRequest) {
 
           const isAllowedOrigin =
             originHost === reqHost ||
-            originHost === rootDomain ||
-            originHost === `www.${rootDomain}` ||
-            originHost.endsWith(`.${rootDomain}`) ||
+            (appUrlHost && (originHost === appUrlHost || originHost === `www.${appUrlHost}`)) ||
+            (rootDomain && (originHost === rootDomain || originHost === `www.${rootDomain}` || originHost.endsWith(`.${rootDomain}`))) ||
             originHost === 'studiodeskapp.com' ||
             originHost === 'www.studiodeskapp.com' ||
             originHost.endsWith('.studiodeskapp.com') ||
@@ -243,7 +252,9 @@ export async function proxy(request: NextRequest) {
     }
 
     // Check if endpoint is public
-    const isPublic = PUBLIC_API_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+    const isPublic =
+      PUBLIC_EXACT_API_PATHS.has(pathname) ||
+      PUBLIC_API_PREFIXES.some((prefix) => pathname.startsWith(prefix));
     if (isPublic) {
       return NextResponse.next({ request: { headers: requestHeaders } });
     }

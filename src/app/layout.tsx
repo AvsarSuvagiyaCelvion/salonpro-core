@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Script from 'next/script';
 import { Inter, DM_Sans, Playfair_Display, Noto_Sans_Gujarati } from 'next/font/google';
 import { Analytics } from '@vercel/analytics/next';
 import ToastContainer from '@/components/ui/ToastContainer';
@@ -57,17 +58,14 @@ export default function RootLayout({
       suppressHydrationWarning
       className={`${dmSans.variable} ${inter.variable} ${playfair.variable} ${notoGujarati.variable} h-full`}
     >
-      <head>
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem('studiodesk_theme')||localStorage.getItem('studiodesk_theme');if(t==='dark'){document.documentElement.classList.add('dark');}else{document.documentElement.classList.remove('dark');}}catch(e){}})();`,
-          }}
-        />
-      </head>
       <body className="min-h-full font-sans antialiased bg-white text-[#1F2937] dark:bg-[#080B12] dark:text-[#FFFFFF] transition-colors duration-200">
+        <Script
+          id="theme-init"
+          strategy="beforeInteractive"
+        >{`(function(){try{var t=localStorage.getItem('studiodesk_theme');if(t==='dark'){document.documentElement.classList.add('dark');}else{document.documentElement.classList.remove('dark');}}catch(e){}})();`}</Script>
         {children}
         <ToastContainer />
-        {process.env.NODE_ENV === 'production' && <Analytics />}
+        {Boolean(process.env.VERCEL) && <Analytics />}
       </body>
     </html>
   );

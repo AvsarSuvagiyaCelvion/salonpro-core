@@ -29,7 +29,7 @@ export async function PUT(
 
       const pinRes = await query(
         `UPDATE customers
-         SET pin = $1, updated_at = NOW()
+         SET pin = $1
          WHERE id = $2 AND salon_id = $3
          RETURNING id, name, mobile`,
         [hashedPin, id, salonId]

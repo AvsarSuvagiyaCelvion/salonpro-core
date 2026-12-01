@@ -1,4 +1,4 @@
-import { serverError } from '@/lib/http';
+import { serverError, isSecureRequest } from '@/lib/http';
 import { NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { query } from '@/lib/db';
@@ -160,7 +160,7 @@ export async function POST(request: Request) {
       name: COOKIE_NAME,
       value: token,
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
+      secure: isSecureRequest(request),
       sameSite: 'lax',
       path: '/',
       maxAge: 60 * 60 * 24 * 7, // 7 days

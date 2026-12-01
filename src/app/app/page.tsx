@@ -66,41 +66,30 @@ export default function DashboardPage() {
   const [period, setPeriod] = useState<'today' | '7d' | '30d'>('today');
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<DashboardData | null>(null);
-  const [salonSlug, setSalonSlug] = useState<string>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const s = localStorage.getItem('studiodesk_salon_info');
-        if (s) return JSON.parse(s).slug || '';
-      } catch {}
-    }
-    return '';
+  const [salonSlug, setSalonSlug] = useState<string>('');
+  const [subscription, setSubscription] = useState<any>(null);
+  const [salonHours, setSalonHours] = useState<{ open: string; close: string }>({
+    open: '09:00',
+    close: '21:00',
   });
-  const [subscription, setSubscription] = useState<any>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const s = localStorage.getItem('studiodesk_subscription_info');
-        if (s) return JSON.parse(s);
-      } catch {}
-    }
-    return null;
-  });
-  const [salonHours, setSalonHours] = useState<{ open: string; close: string }>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const s = localStorage.getItem('studiodesk_salon_info');
-        if (s) {
-          const parsed = JSON.parse(s);
-          if (parsed.open_time && parsed.close_time) {
-            return {
-              open: parsed.open_time.slice(0, 5),
-              close: parsed.close_time.slice(0, 5),
-            };
-          }
+
+  useEffect(() => {
+    try {
+      const s = localStorage.getItem('studiodesk_salon_info');
+      if (s) {
+        const parsed = JSON.parse(s);
+        if (parsed.slug) setSalonSlug(parsed.slug);
+        if (parsed.open_time && parsed.close_time) {
+          setSalonHours({
+            open: parsed.open_time.slice(0, 5),
+            close: parsed.close_time.slice(0, 5),
+          });
         }
-      } catch {}
-    }
-    return { open: '09:00', close: '21:00' };
-  });
+      }
+      const sub = localStorage.getItem('studiodesk_subscription_info');
+      if (sub) setSubscription(JSON.parse(sub));
+    } catch {}
+  }, []);
 
   useEffect(() => {
     // Only fetch if missing from localStorage to avoid redundant database roundtrips

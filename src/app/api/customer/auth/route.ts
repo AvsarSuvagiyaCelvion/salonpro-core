@@ -14,7 +14,7 @@ import {
   resetRateLimit,
   getClientIp,
 } from '@/lib/rate-limit';
-import { serverError } from '@/lib/http';
+import { serverError, isSecureRequest } from '@/lib/http';
 
 export async function GET() {
   try {
@@ -201,7 +201,7 @@ export async function POST(request: Request) {
             name: CUSTOMER_COOKIE_NAME,
             value: token,
             httpOnly: true,
-            secure: process.env.NODE_ENV === 'production',
+            secure: isSecureRequest(request),
             sameSite: 'lax',
             path: '/',
             maxAge: 30 * 24 * 60 * 60, // 30 days
@@ -261,7 +261,7 @@ export async function POST(request: Request) {
         name: CUSTOMER_COOKIE_NAME,
         value: token,
         httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
+        secure: isSecureRequest(request),
         sameSite: 'lax',
         path: '/',
         maxAge: 30 * 24 * 60 * 60, // 30 days
@@ -386,7 +386,7 @@ export async function POST(request: Request) {
         name: CUSTOMER_COOKIE_NAME,
         value: token,
         httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
+        secure: isSecureRequest(request),
         sameSite: 'lax',
         path: '/',
         maxAge: 30 * 24 * 60 * 60, // 30 days

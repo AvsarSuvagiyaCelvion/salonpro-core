@@ -26,6 +26,7 @@ import ReportExportModal from '@/components/reports/ReportExportModal';
 
 interface Metrics {
   totalSalons: number;
+  activeSalons?: number;
   totalCustomers: number;
   totalAppointments: number;
   totalStaff: number;
@@ -224,7 +225,14 @@ export default function AdminOverviewPage() {
             {loading ? '...' : metrics?.totalSalons}
           </div>
           <div className="text-[10px] sm:text-[11px] text-emerald-700 dark:text-emerald-400 mt-1 font-semibold flex items-center gap-1 truncate">
-            <span>● 100% active</span>
+            <span>
+              ●{' '}
+              {loading
+                ? 'Loading...'
+                : metrics?.totalSalons
+                ? `${metrics.activeSalons ?? metrics.totalSalons} of ${metrics.totalSalons} active`
+                : '0 registered'}
+            </span>
           </div>
         </div>
 
@@ -562,7 +570,7 @@ export default function AdminOverviewPage() {
         isOpen={exportModalOpen}
         onClose={() => setExportModalOpen(false)}
         role="admin"
-        salonName="StudioDesk Master Governance"
+        salonName="SalonPro Master Governance"
       />
     </div>
   );

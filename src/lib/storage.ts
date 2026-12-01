@@ -18,11 +18,15 @@ export function getSupabaseUrl(): string {
     return process.env.SUPABASE_URL.replace(/\/+$/, '');
   }
   const dbUrl = process.env.DATABASE_URL || '';
-  const match = dbUrl.match(/postgres\.([a-z0-9]+):/i);
-  if (match && match[1]) {
-    return `https://${match[1]}.supabase.co`;
+  const poolerMatch = dbUrl.match(/postgres\.([a-z0-9]+):/i);
+  if (poolerMatch && poolerMatch[1]) {
+    return `https://${poolerMatch[1]}.supabase.co`;
   }
-  return 'https://plysphydeylkjvdqemxd.supabase.co';
+  const directMatch = dbUrl.match(/@db\.([a-z0-9]+)\.supabase\.co/i);
+  if (directMatch && directMatch[1]) {
+    return `https://${directMatch[1]}.supabase.co`;
+  }
+  return '';
 }
 
 export function getSupabaseServiceRoleKey(): string {

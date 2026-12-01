@@ -234,7 +234,7 @@ export default function AdminAnalyticsPage() {
         isOpen={exportModalOpen}
         onClose={() => setExportModalOpen(false)}
         role="admin"
-        salonName="StudioDesk Master Governance"
+        salonName="SalonPro Master Governance"
       />
     </div>
   );

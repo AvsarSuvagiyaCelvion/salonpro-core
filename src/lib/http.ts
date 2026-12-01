@@ -68,4 +68,23 @@ export function serverError(err: unknown, context?: string): NextResponse {
   );
 }
 
+/**
+ * Determines whether the incoming request arrived over HTTPS (supporting Vercel/reverse-proxy headers)
+ * so cookies are marked `Secure` on HTTPS deployments without breaking local HTTP `next start` checks.
+ */
+export function isSecureRequest(request?: Request): boolean {
+  if (!request) {
+    return process.env.NODE_ENV === 'production' && Boolean(process.env.VERCEL);
+  }
+  const forwardedProto = request.headers.get('x-forwarded-proto');
+  if (forwardedProto) {
+    return forwardedProto.split(',')[0].trim().toLowerCase() === 'https';
+  }
+  try {
+    return new URL(request.url).protocol === 'https:';
+  } catch {
+    return request.url.startsWith('https://');
+  }
+}
+
 

@@ -74,7 +74,7 @@ export default function SalonSubscriptionPage() {
         try {
           const qrUrl = await generateUpiQrDataUrl({
             upiId: platformPaymentDetails.platform_upi_id,
-            name: platformPaymentDetails.platform_account_name || 'StudioDesk Platform',
+            name: platformPaymentDetails.platform_account_name || 'SalonPro Platform',
             amount: showDirectPayModal.price,
             note: `${showDirectPayModal.plan.name} Plan`,
           });
@@ -120,7 +120,21 @@ export default function SalonSubscriptionPage() {
 
       if (plansRes.ok) {
         const plansData = await plansRes.json();
-        setPlans(plansData.plans || []);
+        const loadedPlans = plansData.plans || [];
+        setPlans(loadedPlans);
+
+        if (typeof window !== 'undefined') {
+          const requestedPlanId = new URLSearchParams(window.location.search).get('plan');
+          if (requestedPlanId) {
+            const matchedPlan = loadedPlans.find(
+              (p: any) => p.id === requestedPlanId || p.slug === requestedPlanId
+            );
+            if (matchedPlan) {
+              const price = Number(matchedPlan.price || 0);
+              setShowDirectPayModal({ plan: matchedPlan, price });
+            }
+          }
+        }
       }
 
       if (paymentsRes.ok) {
@@ -1106,7 +1120,7 @@ export default function SalonSubscriptionPage() {
                     <a
                       href={buildGPayUrl({
                         upiId: platformPaymentDetails.platform_upi_id,
-                        name: platformPaymentDetails.platform_account_name || 'StudioDesk Platform',
+                        name: platformPaymentDetails.platform_account_name || 'SalonPro Platform',
                         amount: showDirectPayModal.price,
                         note: `${showDirectPayModal.plan.name} Plan`,
                       })}
@@ -1117,7 +1131,7 @@ export default function SalonSubscriptionPage() {
                     <a
                       href={buildPhonePeUrl({
                         upiId: platformPaymentDetails.platform_upi_id,
-                        name: platformPaymentDetails.platform_account_name || 'StudioDesk Platform',
+                        name: platformPaymentDetails.platform_account_name || 'SalonPro Platform',
                         amount: showDirectPayModal.price,
                         note: `${showDirectPayModal.plan.name} Plan`,
                       })}
@@ -1128,7 +1142,7 @@ export default function SalonSubscriptionPage() {
                     <a
                       href={buildPaytmUrl({
                         upiId: platformPaymentDetails.platform_upi_id,
-                        name: platformPaymentDetails.platform_account_name || 'StudioDesk Platform',
+                        name: platformPaymentDetails.platform_account_name || 'SalonPro Platform',
                         amount: showDirectPayModal.price,
                         note: `${showDirectPayModal.plan.name} Plan`,
                       })}
@@ -1139,7 +1153,7 @@ export default function SalonSubscriptionPage() {
                     <a
                       href={buildUpiPayUrl({
                         upiId: platformPaymentDetails.platform_upi_id,
-                        name: platformPaymentDetails.platform_account_name || 'StudioDesk Platform',
+                        name: platformPaymentDetails.platform_account_name || 'SalonPro Platform',
                         amount: showDirectPayModal.price,
                         note: `${showDirectPayModal.plan.name} Plan`,
                       })}
@@ -1227,7 +1241,7 @@ export default function SalonSubscriptionPage() {
               <div className="pt-2">
                 <a
                   href={`https://wa.me/${platformPaymentDetails.platform_support_whatsapp || '918320653782'}?text=${encodeURIComponent(
-                    `Hi, I have completed direct payment of ₹${showDirectPayModal.price} for the ${showDirectPayModal.plan.name} (${interval}) on StudioDesk. Please verify and activate my subscription!`
+                    `Hi, I have completed direct payment of ₹${showDirectPayModal.price} for the ${showDirectPayModal.plan.name} (${interval}) on SalonPro. Please verify and activate my subscription!`
                   )}`}
                   target="_blank"
                   rel="noopener noreferrer"

@@ -183,7 +183,9 @@ export async function GET(request: Request) {
   }
 }
 
-// 2. POST Activate / Upgrade Plan (Supports monthly and yearly subscriptions)
+// 2. POST Activate / Upgrade Plan
+// Direct unpaid client-side activation is disabled in production workflows;
+// owners must complete verified payment on /app/subscription (Razorpay Checkout verify or verified Direct UPI via Super Admin).
 export async function POST(request: Request) {
   try {
     const auth = await requireTenant(request, { allowExpired: true });
@@ -191,8 +193,6 @@ export async function POST(request: Request) {
 
     const roleErr = requireRole(auth.session, ['owner']);
     if (roleErr) return roleErr;
-
-    const salonId = auth.session.salonId;
 
     if (auth.session.salonSlug === 'dixa-beauty-salon') {
       return NextResponse.json({
@@ -209,7 +209,7 @@ export async function POST(request: Request) {
             id: 'pro',
             slug: 'pro',
             name: 'Pro Studio',
-            price: 999,
+            price: 599,
             flags: {
               reviews: true,
               logo_upload: true,
@@ -234,59 +234,14 @@ export async function POST(request: Request) {
         },
       });
     }
-    const body = await request.json();
-    const { planId, paymentMethod = 'UPI / Online Gateway', transactionId } = body;
-    const billingInterval = body.billingInterval || body.interval || 'monthly';
 
-    if (!planId) {
-      return NextResponse.json({ error: 'Please select a subscription plan.' }, { status: 400 });
-    }
-
-    // Verify plan exists
-    const planRes = await query('SELECT * FROM subscription_plans WHERE id = $1 AND is_active = true', [planId]);
-    if (planRes.rows.length === 0) {
-      return NextResponse.json({ error: 'Selected plan not found or inactive.' }, { status: 404 });
-    }
-
-    const plan = planRes.rows[0];
-    const isYearly = billingInterval === 'yearly';
-    const intervalSql = isYearly ? "'1 year'" : "'1 month'";
-
-    // Update salon subscription
-    const updateRes = await query(
-      `UPDATE salons 
-       SET 
-         subscription_status = 'active',
-         subscription_plan_id = $1,
-         subscription_ends_at = NOW() + INTERVAL ${intervalSql},
-         plan = $2
-       WHERE id = $3
-       RETURNING *`,
-      [plan.id, plan.slug || 'pro', salonId]
+    return NextResponse.json(
+      {
+        error: 'Payment verification required. Please upgrade from the Subscription & Plans page.',
+        code: 'PAYMENT_VERIFICATION_REQUIRED',
+      },
+      { status: 403 }
     );
-
-    clearSalonCache();
-    invalidateSalonPlanCache(salonId);
-
-    return NextResponse.json({
-      success: true,
-      message: `Congratulations! Your salon is now subscribed to the ${plan.name} plan.`,
-      salon: updateRes.rows[0],
-      plan: {
-        id: plan.id,
-        slug: plan.slug,
-        name: plan.name,
-        price: isYearly ? plan.yearly_price : plan.price,
-        interval: billingInterval,
-        limits: plan.limits,
-        flags: plan.flags,
-      },
-      payment: {
-        method: paymentMethod,
-        ref: transactionId || `TXN-${Date.now()}`,
-        status: 'PAID',
-      },
-    });
   } catch (error: any) {
     return serverError(error, 'src/app/api/subscription/route.ts');
   }

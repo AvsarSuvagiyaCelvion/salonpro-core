@@ -5,7 +5,7 @@ import { clearSalonCache } from '@/lib/salon';
 import { createSessionToken, COOKIE_NAME } from '@/lib/auth';
 import { normalizeMobile } from '@/lib/phone';
 import { checkRateLimit, recordFailedAttempt, resetRateLimit, getClientIp } from '@/lib/rate-limit';
-import { serverError } from '@/lib/http';
+import { serverError, isSecureRequest } from '@/lib/http';
 
 const RESERVED_SLUGS = new Set([
   'admin',
@@ -281,7 +281,7 @@ export async function POST(request: Request) {
       name: COOKIE_NAME,
       value: token,
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
+      secure: isSecureRequest(request),
       sameSite: 'lax',
       path: '/',
       maxAge: 60 * 60 * 24 * 7, // 7 days

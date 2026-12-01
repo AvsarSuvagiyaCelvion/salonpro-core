@@ -74,11 +74,13 @@ export default function AdminSalonsPage() {
   const [isBroadcastModalOpen, setIsBroadcastModalOpen] = useState(false);
   const [broadcastTitle, setBroadcastTitle] = useState('Monthly Platform Subscription Notice');
   const [broadcastMessage, setBroadcastMessage] = useState(
-    'Dear Salon Partner, this is a reminder regarding your active StudioDesk Cloud subscription. Please ensure timely renewal to continue uninterrupted online bookings and billing services.'
+    'Dear Salon Partner, this is a reminder regarding your active SalonPro Cloud subscription. Please ensure timely renewal to continue uninterrupted online bookings and billing services.'
   );
   const [broadcastType, setBroadcastType] = useState<'payment' | 'update' | 'notice'>('payment');
   const [sendingBroadcast, setSendingBroadcast] = useState(false);
   const [broadcastSuccess, setBroadcastSuccess] = useState(false);
+  const [broadcastError, setBroadcastError] = useState<string | null>(null);
+  const [broadcastStats, setBroadcastStats] = useState<{ sent: number; failed: number } | null>(null);
   const [newSalonName, setNewSalonName] = useState('');
   const [newSalonSlug, setNewSalonSlug] = useState('');
   const [newPhone, setNewPhone] = useState('');
@@ -93,6 +95,7 @@ export default function AdminSalonsPage() {
   const [subPlanId, setSubPlanId] = useState('');
   const [subStatus, setSubStatus] = useState('trial');
   const [subEndsAt, setSubEndsAt] = useState('');
+  const [customDomain, setCustomDomain] = useState('');
   const [customDomainVerified, setCustomDomainVerified] = useState(false);
   const [savingSub, setSavingSub] = useState(false);
 
@@ -123,6 +126,7 @@ export default function AdminSalonsPage() {
     setSubPlanId(salon.subscription_plan_id || '');
     setSubStatus(salon.subscription_status || 'trial');
     setSubEndsAt(salon.subscription_ends_at ? salon.subscription_ends_at.slice(0, 10) : '');
+    setCustomDomain(salon.custom_domain || '');
     setCustomDomainVerified(Boolean(salon.custom_domain_verified));
   }
 
@@ -138,7 +142,8 @@ export default function AdminSalonsPage() {
           subscription_plan_id: subPlanId || null,
           subscription_status: subStatus,
           subscription_ends_at: subEndsAt ? new Date(subEndsAt).toISOString() : null,
-          custom_domain_verified: customDomainVerified,
+          custom_domain: customDomain.trim() || null,
+          custom_domain_verified: Boolean(customDomain.trim() && customDomainVerified),
         }),
       });
       const data = await res.json();
@@ -149,6 +154,42 @@ export default function AdminSalonsPage() {
       alert(`Error updating subscription: ${err.message}`);
     } finally {
       setSavingSub(false);
+    }
+  }
+
+  async function handleSendBroadcastFromModal() {
+    if (!broadcastMessage.trim()) return;
+    setSendingBroadcast(true);
+    setBroadcastError(null);
+    setBroadcastStats(null);
+    try {
+      const targetIds = salons.filter((s) => s.phone && String(s.phone).trim()).map((s) => s.id);
+      if (targetIds.length === 0) {
+        throw new Error('No salons with valid phone numbers found for WhatsApp broadcast.');
+      }
+      const res = await fetch('/api/admin/broadcast', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          salonIds: targetIds,
+          title: broadcastTitle.trim() || 'Platform Announcement',
+          messageBody: broadcastMessage.trim(),
+          audienceFilter: 'all',
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to dispatch broadcast');
+      }
+      setBroadcastStats({
+        sent: data.stats?.sent ?? targetIds.length,
+        failed: data.stats?.failed ?? 0,
+      });
+      setBroadcastSuccess(true);
+    } catch (err: any) {
+      setBroadcastError(err.message || 'Broadcast failed');
+    } finally {
+      setSendingBroadcast(false);
     }
   }
 
@@ -568,7 +609,7 @@ export default function AdminSalonsPage() {
                   </div>
                   {s.phone && (
                     <a
-                      href={`https://wa.me/91${s.phone.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(`Hello ${s.name} team, this is StudioDesk Platform Admin.`)}`}
+                      href={`https://wa.me/91${s.phone.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(`Hello ${s.name} team, this is SalonPro Platform Admin.`)}`}
                       target="_blank"
                       className="w-full py-2 px-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 text-center text-xs font-bold transition-all inline-flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap"
                       title="Direct WhatsApp Chat with Salon Owner"
@@ -758,7 +799,7 @@ export default function AdminSalonsPage() {
                         setBroadcastType('payment');
                         setBroadcastTitle('Monthly Platform Subscription Notice');
                         setBroadcastMessage(
-                          'Dear Salon Partner, this is a reminder regarding your active StudioDesk Cloud subscription. Please ensure timely renewal to continue uninterrupted online bookings and billing services.'
+                          'Dear Salon Partner, this is a reminder regarding your active SalonPro Cloud subscription. Please ensure timely renewal to continue uninterrupted online bookings and billing services.'
                         );
                       }}
                       className={`p-2.5 rounded-xl border text-center text-xs font-bold transition-all cursor-pointer ${
@@ -828,24 +869,34 @@ export default function AdminSalonsPage() {
 
                 <div className="p-3 rounded-xl bg-slate-100 border border-slate-200 text-[#6B7280] dark:text-[#A0A8B8] text-xs flex justify-between items-center">
                   <span>Recipients:</span>
-                  <strong className="text-[#1F2937] dark:text-[#FFFFFF]">{salons.length} Active Salon Owners</strong>
+                  <strong className="text-[#1F2937] dark:text-[#FFFFFF]">
+                    {salons.filter((s) => s.phone && String(s.phone).trim()).length} Salon Owners with Phone
+                  </strong>
                 </div>
+
+                {broadcastError && (
+                  <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-500 text-xs font-semibold">
+                    {broadcastError}
+                  </div>
+                )}
+
+                {broadcastStats && broadcastSuccess && (
+                  <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 text-xs font-semibold">
+                    Dispatched to {broadcastStats.sent} salon(s){broadcastStats.failed ? ` (${broadcastStats.failed} failed)` : ''}.
+                  </div>
+                )}
 
                 <button
                   type="button"
                   disabled={sendingBroadcast || !broadcastMessage.trim()}
-                  onClick={() => {
-                    setSendingBroadcast(true);
-                    setTimeout(() => {
-                      setBroadcastSuccess(true);
-                      setSendingBroadcast(false);
-                    }, 1200);
-                  }}
+                  onClick={handleSendBroadcastFromModal}
                   className="w-full py-3 rounded-2xl bg-[#D4A77F] hover:bg-[#B8905F] text-[#080B12] font-bold text-xs shadow-md shadow-[#D4A77F]/20 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                 >
                   <Send className="w-4 h-4" />
                   <span>
-                    {sendingBroadcast ? 'Broadcasting Notice...' : `Send Broadcast to All ${salons.length} Salons ➔`}
+                    {sendingBroadcast
+                      ? 'Broadcasting Notice...'
+                      : `Send Broadcast to ${salons.filter((s) => s.phone && String(s.phone).trim()).length} Salons ➔`}
                   </span>
                 </button>
               </div>
@@ -927,6 +978,30 @@ export default function AdminSalonsPage() {
                 </span>
               </div>
 
+              <div>
+                <label className="block text-xs font-bold text-[#1F2937] dark:text-[#FFFFFF] uppercase tracking-wider mb-1">
+                  Custom Domain (White-Label)
+                </label>
+                <input
+                  type="text"
+                  value={customDomain}
+                  onChange={(e) => setCustomDomain(e.target.value)}
+                  placeholder="e.g. booking.salonname.com"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-[#2A2F3A] text-xs text-[#1F2937] dark:text-[#FFFFFF] focus:outline-none focus:border-[#D4A77F] bg-white dark:bg-[#10141F]"
+                />
+                {customDomain.trim() && (
+                  <label className="mt-2 inline-flex items-center gap-2 text-xs text-[#1F2937] dark:text-neutral-200 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={customDomainVerified}
+                      onChange={(e) => setCustomDomainVerified(e.target.checked)}
+                      className="rounded border-slate-300 text-[#D4A77F] focus:ring-[#D4A77F]"
+                    />
+                    <span>Custom Domain DNS Verified</span>
+                  </label>
+                )}
+              </div>
+
               <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100 dark:border-[#2A2F3A]">
                 <button
                   type="button"
@@ -954,7 +1029,7 @@ export default function AdminSalonsPage() {
         isOpen={exportModalOpen}
         onClose={() => setExportModalOpen(false)}
         role="admin"
-        salonName="StudioDesk Master Governance"
+        salonName="SalonPro Master Governance"
       />
     </div>
   );

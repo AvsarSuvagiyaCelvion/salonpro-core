@@ -1,10 +1,10 @@
-import { serverError } from '@/lib/http';
+import { serverError, isSecureRequest } from '@/lib/http';
 import { NextResponse } from 'next/server';
 import { COOKIE_NAME } from '@/lib/auth';
 
-export async function POST() {
+export async function POST(request: Request) {
   try {
-    const isProd = process.env.NODE_ENV === 'production';
+    const isSecure = isSecureRequest(request);
     const response = NextResponse.json({
       success: true,
       redirectUrl: '/admin/salons',
@@ -14,7 +14,7 @@ export async function POST() {
     // Clear tenant session cookie
     response.cookies.set(COOKIE_NAME, '', {
       httpOnly: true,
-      secure: isProd,
+      secure: isSecure,
       sameSite: 'lax',
       path: '/',
       maxAge: 0,
@@ -23,7 +23,7 @@ export async function POST() {
     // Clear impersonation indicator cookie
     response.cookies.set('studiodesk_impersonation', '', {
       httpOnly: false,
-      secure: isProd,
+      secure: isSecure,
       sameSite: 'lax',
       path: '/',
       maxAge: 0,

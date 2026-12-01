@@ -42,7 +42,7 @@ export default function ReportExportModal({
   isOpen,
   onClose,
   role,
-  salonName = 'StudioDesk',
+  salonName = 'SalonPro',
 }: ReportExportModalProps) {
   // Preset report configurations
   const ownerReports: ReportConfig[] = [

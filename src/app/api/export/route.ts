@@ -142,14 +142,14 @@ export async function GET(request: Request) {
                 sv.name, 
                 sv.category, 
                 sv.price, 
-                sv.duration_minutes,
+                sv.duration_min as duration_minutes,
                 COUNT(DISTINCT si.id) as times_booked,
                 COALESCE(SUM(si.unit_price * si.qty), 0)::numeric(10,2) as total_revenue
          FROM services sv
          LEFT JOIN session_items si ON sv.name = si.name AND si.kind = 'service'
          LEFT JOIN sessions sess ON si.session_id = sess.id AND sess.started_at >= $2 AND sess.started_at <= $3
          WHERE sv.salon_id = $1
-         GROUP BY sv.id, sv.name, sv.category, sv.price, sv.duration_minutes
+         GROUP BY sv.id, sv.name, sv.category, sv.price, sv.duration_min
          ORDER BY total_revenue DESC, times_booked DESC, sv.name ASC`,
         [salonId, startIso, endIso]
       );
@@ -207,7 +207,7 @@ export async function GET(request: Request) {
         `SELECT p.id, 
                 p.name, 
                 p.brand, 
-                p.retail_price, 
+                p.price as retail_price, 
                 p.stock, 
                 p.min_stock,
                 COALESCE(SUM(si.qty), 0)::int as units_sold,
@@ -216,7 +216,7 @@ export async function GET(request: Request) {
          LEFT JOIN session_items si ON p.name = si.name AND si.kind = 'product'
          LEFT JOIN sessions sess ON si.session_id = sess.id AND sess.started_at >= $2 AND sess.started_at <= $3
          WHERE p.salon_id = $1
-         GROUP BY p.id, p.name, p.brand, p.retail_price, p.stock, p.min_stock
+         GROUP BY p.id, p.name, p.brand, p.price, p.stock, p.min_stock
          ORDER BY units_sold DESC, p.name ASC`,
         [salonId, startIso, endIso]
       );

@@ -19,6 +19,9 @@ import {
   Copy,
   ShieldAlert,
   Loader2,
+  KeyRound,
+  ShieldCheck,
+  Power,
 } from 'lucide-react';
 
 interface StaffMember {
@@ -85,6 +88,22 @@ export default function StaffPage() {
   const [allServices, setAllServices] = useState<ServiceOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [canViewCommission, setCanViewCommission] = useState(true);
+  const [userRole, setUserRole] = useState<'owner' | 'staff'>('owner');
+
+  // Staff Login Accounts state (Owner-only)
+  const [staffAccounts, setStaffAccounts] = useState<
+    Array<{ id: string; full_name: string; email: string; role: string; is_active: boolean; created_at: string }>
+  >([]);
+  const [accountsLoading, setAccountsLoading] = useState(false);
+  const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
+  const [acctName, setAcctName] = useState('');
+  const [acctEmail, setAcctEmail] = useState('');
+  const [acctPassword, setAcctPassword] = useState('');
+  const [savingAccount, setSavingAccount] = useState(false);
+  const [togglingAccountId, setTogglingAccountId] = useState<string | null>(null);
+  const [resetPassAccount, setResetPassAccount] = useState<{ id: string; full_name: string; email: string } | null>(null);
+  const [resetPassValue, setResetPassValue] = useState('');
+  const [savingResetPass, setSavingResetPass] = useState(false);
 
   // Modal & Edit states
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -143,10 +162,37 @@ export default function StaffPage() {
   const [formShowOnline, setFormShowOnline] = useState(true);
 
   useEffect(() => {
-    fetchData();
+    let detectedRole: 'owner' | 'staff' = 'owner';
+    try {
+      const u = localStorage.getItem('studiodesk_user_info');
+      if (u) {
+        const parsed = JSON.parse(u);
+        if (parsed?.role === 'staff') {
+          detectedRole = 'staff';
+          setUserRole('staff');
+        }
+      }
+    } catch {}
+    fetchData(detectedRole);
   }, []);
 
-  async function fetchData() {
+  async function fetchStaffAccounts() {
+    try {
+      setAccountsLoading(true);
+      const res = await fetch('/api/staff/accounts');
+      if (res.ok) {
+        const data = await res.json();
+        setStaffAccounts(data.accounts || []);
+      }
+    } catch {
+      // Ignore if unauthorized
+    } finally {
+      setAccountsLoading(false);
+    }
+  }
+
+  async function fetchData(roleOverride?: 'owner' | 'staff') {
+    const activeRole = roleOverride || userRole;
     try {
       setLoading(true);
       const [staffRes, servicesRes] = await Promise.all([
@@ -163,10 +209,102 @@ export default function StaffPage() {
         }
       }
       if (servicesRes.ok) setAllServices(servicesData.services || []);
+      if (activeRole === 'owner') {
+        fetchStaffAccounts();
+      }
     } catch {
       setMessage({ type: 'error', text: 'Failed to load staff list' });
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handleCreateStaffAccount(e: React.FormEvent) {
+    e.preventDefault();
+    if (!acctName.trim() || !acctEmail.trim() || acctPassword.trim().length < 8) {
+      setMessage({ type: 'error', text: 'Name, valid email, and password (min 8 chars) are required.' });
+      return;
+    }
+    setSavingAccount(true);
+    try {
+      const res = await fetch('/api/staff/accounts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          full_name: acctName.trim(),
+          email: acctEmail.trim(),
+          password: acctPassword.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to create staff login');
+      setIsAccountModalOpen(false);
+      setAcctName('');
+      setAcctEmail('');
+      setAcctPassword('');
+      setMessage({ type: 'success', text: 'Staff panel login account created!' });
+      await fetchStaffAccounts();
+    } catch (err: any) {
+      setMessage({ type: 'error', text: err.message });
+    } finally {
+      setSavingAccount(false);
+    }
+  }
+
+  async function handleToggleAccountActive(acctId: string, currentActive: boolean) {
+    setTogglingAccountId(acctId);
+    try {
+      const res = await fetch('/api/staff/accounts', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: acctId, is_active: !currentActive }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to update status');
+      setStaffAccounts((prev) => prev.map((a) => (a.id === acctId ? { ...a, is_active: !currentActive } : a)));
+      setMessage({ type: 'success', text: data.message });
+    } catch (err: any) {
+      setMessage({ type: 'error', text: err.message });
+    } finally {
+      setTogglingAccountId(null);
+    }
+  }
+
+  async function handleResetAccountPassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (!resetPassAccount || resetPassValue.trim().length < 8) {
+      setMessage({ type: 'error', text: 'New password must be at least 8 characters.' });
+      return;
+    }
+    setSavingResetPass(true);
+    try {
+      const res = await fetch('/api/staff/accounts', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: resetPassAccount.id, new_password: resetPassValue.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to reset password');
+      setResetPassAccount(null);
+      setResetPassValue('');
+      setMessage({ type: 'success', text: `Password updated for ${resetPassAccount.email}` });
+    } catch (err: any) {
+      setMessage({ type: 'error', text: err.message });
+    } finally {
+      setSavingResetPass(false);
+    }
+  }
+
+  async function handleDeleteStaffAccount(acctId: string, email: string) {
+    if (!confirm(`Delete Staff Panel login account for ${email}?`)) return;
+    try {
+      const res = await fetch(`/api/staff/accounts?id=${encodeURIComponent(acctId)}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to delete staff account');
+      setStaffAccounts((prev) => prev.filter((a) => a.id !== acctId));
+      setMessage({ type: 'success', text: 'Staff login account deleted.' });
+    } catch (err: any) {
+      setMessage({ type: 'error', text: err.message });
     }
   }
 
@@ -460,13 +598,15 @@ export default function StaffPage() {
           </p>
         </div>
 
-        <button
-          onClick={openAddModal}
-          className="inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#D4A77F] hover:bg-[#B8905F] text-[#080B12] font-bold text-xs shadow-md shadow-[#D4A77F]/20 transition-all cursor-pointer w-full sm:w-auto"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Add Staff Member</span>
-        </button>
+        {userRole === 'owner' && (
+          <button
+            onClick={openAddModal}
+            className="inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#D4A77F] hover:bg-[#B8905F] text-[#080B12] font-bold text-xs shadow-md shadow-[#D4A77F]/20 transition-all cursor-pointer w-full sm:w-auto"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Add Staff Member</span>
+          </button>
+        )}
       </div>
 
       {/* Message Banner */}
@@ -515,7 +655,7 @@ export default function StaffPage() {
                   <th className="py-3 px-4">Services Done</th>
                   <th className="py-3 px-4 text-center">Duty Status</th>
                   <th className="py-3 px-4 text-center">Online Booking</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
+                  {userRole === 'owner' && <th className="py-3 px-4 text-right">Actions</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-neutral-100 dark:divide-[#2A2F3A]">
@@ -594,16 +734,16 @@ export default function StaffPage() {
                     {/* Working or On Leave Toggle */}
                     <td className="py-3.5 px-4 text-center">
                       <button
-                        disabled={togglingId === staff.id}
-                        onClick={() => handleToggleStatus(staff.id, 'active', staff.active)}
+                        disabled={togglingId === staff.id || userRole !== 'owner'}
+                        onClick={() => userRole === 'owner' && handleToggleStatus(staff.id, 'active', staff.active)}
                         className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold transition-all ${
-                          togglingId === staff.id ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
+                          togglingId === staff.id || userRole !== 'owner' ? 'opacity-70 cursor-not-allowed' : 'cursor-pointer'
                         } ${
                           staff.active
                             ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
                             : 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
                         }`}
-                        title="Click to toggle Working / On Leave"
+                        title={userRole === 'owner' ? 'Click to toggle Working / On Leave' : 'Managed by Salon Owner'}
                       >
                         {togglingId === staff.id ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin text-neutral-400" />
@@ -618,16 +758,16 @@ export default function StaffPage() {
                     {/* Show Online Toggle */}
                     <td className="py-3.5 px-4 text-center">
                       <button
-                        disabled={togglingId === staff.id}
-                        onClick={() => handleToggleStatus(staff.id, 'show_online', staff.show_online)}
+                        disabled={togglingId === staff.id || userRole !== 'owner'}
+                        onClick={() => userRole === 'owner' && handleToggleStatus(staff.id, 'show_online', staff.show_online)}
                         className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold transition-all ${
-                          togglingId === staff.id ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
+                          togglingId === staff.id || userRole !== 'owner' ? 'opacity-70 cursor-not-allowed' : 'cursor-pointer'
                         } ${
                           staff.show_online
                             ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800'
                             : 'bg-neutral-100 dark:bg-[#1C2230] text-neutral-500 dark:text-neutral-400 border border-neutral-200 dark:border-[#2A2F3A]'
                         }`}
-                        title="Click to toggle Online Booking visibility"
+                        title={userRole === 'owner' ? 'Click to toggle Online Booking visibility' : 'Managed by Salon Owner'}
                       >
                         {togglingId === staff.id ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin text-neutral-400" />
@@ -639,34 +779,36 @@ export default function StaffPage() {
                         <span>{staff.show_online ? 'Show Online' : 'Hidden'}</span>
                       </button>
                     </td>
-                    <td className="py-3.5 px-4 text-right space-x-1 whitespace-nowrap">
-                      <button
-                        onClick={() => openScheduleModal(staff)}
-                        className="p-1.5 text-neutral-500 hover:text-[#D4A77F] hover:bg-[#D4A77F]/10 rounded-lg transition-colors cursor-pointer"
-                        title="Manage Shifts & Leaves"
-                      >
-                        <Calendar className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={() => openEditModal(staff)}
-                        className="p-1.5 text-neutral-500 hover:text-[#D4A77F] hover:bg-[#D4A77F]/10 rounded-lg transition-colors cursor-pointer"
-                        title="Edit staff"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        disabled={deletingId === staff.id}
-                        onClick={() => handleDelete(staff.id)}
-                        className="p-1.5 text-neutral-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                        title="Delete staff"
-                      >
-                        {deletingId === staff.id ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin text-red-500" />
-                        ) : (
-                          <Trash2 className="w-3.5 h-3.5" />
-                        )}
-                      </button>
-                    </td>
+                    {userRole === 'owner' && (
+                      <td className="py-3.5 px-4 text-right space-x-1 whitespace-nowrap">
+                        <button
+                          onClick={() => openScheduleModal(staff)}
+                          className="p-1.5 text-neutral-500 hover:text-[#D4A77F] hover:bg-[#D4A77F]/10 rounded-lg transition-colors cursor-pointer"
+                          title="Manage Shifts & Leaves"
+                        >
+                          <Calendar className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => openEditModal(staff)}
+                          className="p-1.5 text-neutral-500 hover:text-[#D4A77F] hover:bg-[#D4A77F]/10 rounded-lg transition-colors cursor-pointer"
+                          title="Edit staff"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          disabled={deletingId === staff.id}
+                          onClick={() => handleDelete(staff.id)}
+                          className="p-1.5 text-neutral-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                          title="Delete staff"
+                        >
+                          {deletingId === staff.id ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-red-500" />
+                          ) : (
+                            <Trash2 className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -674,6 +816,214 @@ export default function StaffPage() {
           </div>
         )}
       </div>
+
+      {/* Staff Panel Login Accounts Section (Owner Only) */}
+      {userRole === 'owner' && (
+        <div className="bg-white dark:bg-[#141926] rounded-2xl border border-neutral-200/80 dark:border-[#2A2F3A] shadow-xs overflow-hidden">
+          <div className="p-4 sm:p-5 border-b border-neutral-100 dark:border-[#2A2F3A] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <h2 className="text-base font-bold text-[#1F2937] dark:text-white flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-[#D4A77F]" />
+                <span>Staff Panel Login Accounts ({staffAccounts.length})</span>
+              </h2>
+              <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+                Create restricted reception/staff logins for appointments, live floor, billing, and customers (excludes owner reports &amp; subscription billing)
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setAcctName('');
+                setAcctEmail('');
+                setAcctPassword('');
+                setIsAccountModalOpen(true);
+              }}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-neutral-900 dark:bg-[#1C2230] hover:bg-black text-white text-xs font-bold border border-neutral-700 cursor-pointer shrink-0"
+            >
+              <Plus className="w-3.5 h-3.5 text-[#D4A77F]" />
+              <span>Create Staff Login</span>
+            </button>
+          </div>
+
+          {accountsLoading ? (
+            <div className="p-6 text-center text-xs text-neutral-400">Loading staff login accounts...</div>
+          ) : staffAccounts.length === 0 ? (
+            <div className="p-8 text-center text-xs text-neutral-500 dark:text-neutral-400">
+              No staff login accounts created yet. Click &ldquo;Create Staff Login&rdquo; to give a receptionist or stylist restricted Staff Panel access at <code className="px-1.5 py-0.5 rounded bg-neutral-100 dark:bg-[#10141F]">/login</code>.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-neutral-50/70 dark:bg-[#10141E] border-b border-neutral-200/80 dark:border-[#2A2F3A] text-neutral-400 font-semibold uppercase tracking-wider">
+                  <tr>
+                    <th className="py-2.5 px-4">Full Name</th>
+                    <th className="py-2.5 px-4">Login Email</th>
+                    <th className="py-2.5 px-4 text-center">Status</th>
+                    <th className="py-2.5 px-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-neutral-100 dark:divide-[#2A2F3A]">
+                  {staffAccounts.map((acct) => (
+                    <tr key={acct.id} className="hover:bg-neutral-50/50 dark:hover:bg-[#1C2230]">
+                      <td className="py-3 px-4 font-bold text-[#1F2937] dark:text-white">{acct.full_name}</td>
+                      <td className="py-3 px-4 font-mono text-neutral-600 dark:text-neutral-300">{acct.email}</td>
+                      <td className="py-3 px-4 text-center">
+                        <button
+                          type="button"
+                          disabled={togglingAccountId === acct.id}
+                          onClick={() => handleToggleAccountActive(acct.id, acct.is_active)}
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer ${
+                            acct.is_active
+                              ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                              : 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800'
+                          }`}
+                        >
+                          <Power className="w-3 h-3" />
+                          <span>{acct.is_active ? 'Active' : 'Disabled'}</span>
+                        </button>
+                      </td>
+                      <td className="py-3 px-4 text-right space-x-1 whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setResetPassAccount(acct);
+                            setResetPassValue('');
+                          }}
+                          className="p-1.5 text-neutral-500 hover:text-[#D4A77F] hover:bg-[#D4A77F]/10 rounded-lg cursor-pointer"
+                          title="Reset Password"
+                        >
+                          <KeyRound className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteStaffAccount(acct.id, acct.email)}
+                          className="p-1.5 text-neutral-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-lg cursor-pointer"
+                          title="Delete Account"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Create Staff Login Account Modal */}
+      {isAccountModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs overflow-y-auto p-4 flex items-center justify-center">
+          <div className="bg-white dark:bg-[#141926] rounded-2xl border border-neutral-200 dark:border-[#2A2F3A] shadow-2xl max-w-md w-full p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-neutral-100 dark:border-[#2A2F3A] pb-3">
+              <h3 className="text-base font-bold text-[#1F2937] dark:text-white flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-[#D4A77F]" />
+                <span>Create Staff Login Account</span>
+              </h3>
+              <button onClick={() => setIsAccountModalOpen(false)} className="text-neutral-400 hover:text-neutral-700 cursor-pointer">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleCreateStaffAccount} className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1">Full Name *</label>
+                <input
+                  type="text"
+                  required
+                  value={acctName}
+                  onChange={(e) => setAcctName(e.target.value)}
+                  placeholder="e.g. Riya (Front Desk)"
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-neutral-300 dark:border-[#2A2F3A] bg-white dark:bg-[#10141F] text-neutral-900 dark:text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1">Login Email *</label>
+                <input
+                  type="email"
+                  required
+                  value={acctEmail}
+                  onChange={(e) => setAcctEmail(e.target.value)}
+                  placeholder="staff@yoursalon.com"
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-neutral-300 dark:border-[#2A2F3A] bg-white dark:bg-[#10141F] text-neutral-900 dark:text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1">Temporary Password (min 8 chars) *</label>
+                <input
+                  type="password"
+                  required
+                  minLength={8}
+                  value={acctPassword}
+                  onChange={(e) => setAcctPassword(e.target.value)}
+                  placeholder="At least 8 characters"
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-neutral-300 dark:border-[#2A2F3A] bg-white dark:bg-[#10141F] text-neutral-900 dark:text-white"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsAccountModalOpen(false)}
+                  className="px-4 py-2 text-xs font-semibold text-neutral-600 dark:text-neutral-300 rounded-xl hover:bg-neutral-100 dark:hover:bg-[#1C2230] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingAccount}
+                  className="px-4 py-2 text-xs font-bold bg-[#D4A77F] hover:bg-[#B8905F] text-[#080B12] rounded-xl cursor-pointer disabled:opacity-50"
+                >
+                  {savingAccount ? 'Creating...' : 'Create Staff Account'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Reset Staff Account Password Modal */}
+      {resetPassAccount && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs overflow-y-auto p-4 flex items-center justify-center">
+          <div className="bg-white dark:bg-[#141926] rounded-2xl border border-neutral-200 dark:border-[#2A2F3A] shadow-2xl max-w-md w-full p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-neutral-100 dark:border-[#2A2F3A] pb-3">
+              <h3 className="text-base font-bold text-[#1F2937] dark:text-white">Reset Staff Password</h3>
+              <button onClick={() => setResetPassAccount(null)} className="text-neutral-400 hover:text-neutral-700 cursor-pointer">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <p className="text-xs text-neutral-500 dark:text-neutral-400">
+              Setting a new password for <strong>{resetPassAccount.email}</strong>
+            </p>
+            <form onSubmit={handleResetAccountPassword} className="space-y-3">
+              <input
+                type="password"
+                required
+                minLength={8}
+                value={resetPassValue}
+                onChange={(e) => setResetPassValue(e.target.value)}
+                placeholder="New password (min 8 characters)"
+                className="w-full px-3 py-2 text-xs rounded-xl border border-neutral-300 dark:border-[#2A2F3A] bg-white dark:bg-[#10141F] text-neutral-900 dark:text-white"
+              />
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setResetPassAccount(null)}
+                  className="px-4 py-2 text-xs font-semibold text-neutral-600 dark:text-neutral-300 rounded-xl hover:bg-neutral-100 dark:hover:bg-[#1C2230] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingResetPass}
+                  className="px-4 py-2 text-xs font-bold bg-[#D4A77F] hover:bg-[#B8905F] text-[#080B12] rounded-xl cursor-pointer disabled:opacity-50"
+                >
+                  {savingResetPass ? 'Updating...' : 'Save Password'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Add / Edit Staff Modal */}
       {isModalOpen && (

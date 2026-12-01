@@ -38,6 +38,7 @@ interface NavItem {
   icon: any;
   requiredFlag?: string;
   requiredPlanName?: string;
+  ownerOnly?: boolean;
 }
 
 const navItems: NavItem[] = [
@@ -51,9 +52,9 @@ const navItems: NavItem[] = [
   { name: 'Services', href: '/app/services', icon: Scissors },
   { name: 'Products', href: '/app/products', icon: Package },
   { name: 'Memberships & packages', href: '/app/memberships', icon: Award, requiredFlag: 'memberships', requiredPlanName: 'Pro' },
-  { name: 'Marketing & WhatsApp', href: '/app/marketing', icon: MessageSquare },
-  { name: 'Reports', href: '/app/reports', icon: BarChart3 },
-  { name: 'Subscription & Plans', href: '/app/subscription', icon: CreditCard },
+  { name: 'Marketing & WhatsApp', href: '/app/marketing', icon: MessageSquare, ownerOnly: true },
+  { name: 'Reports', href: '/app/reports', icon: BarChart3, ownerOnly: true },
+  { name: 'Subscription & Plans', href: '/app/subscription', icon: CreditCard, ownerOnly: true },
   { name: 'Settings', href: '/app/settings', icon: Settings },
 ];
 
@@ -68,24 +69,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     open_time?: string;
     close_time?: string;
     logo_url?: string | null;
-  } | null>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const s = localStorage.getItem('studiodesk_salon_info');
-        if (s) return JSON.parse(s);
-      } catch {}
-    }
-    return null;
-  });
-  const [user, setUser] = useState<{ email: string; role: string } | null>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const u = localStorage.getItem('studiodesk_user_info');
-        if (u) return JSON.parse(u);
-      } catch {}
-    }
-    return null;
-  });
+  } | null>(null);
+  const [user, setUser] = useState<{ email: string; role: string } | null>(null);
 
   // Subscription & 7-Day Trial State
   const [subscription, setSubscription] = useState<{
@@ -99,21 +84,25 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     trialEndsAt?: string | null;
     subscriptionEndsAt?: string | null;
     currentPlan: any;
-  } | null>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const s = localStorage.getItem('studiodesk_subscription_info');
-        if (s) return JSON.parse(s);
-      } catch {}
-    }
-    return null;
-  });
+  } | null>(null);
 
   const [availablePlans, setAvailablePlans] = useState<any[]>([]);
   const [showPlanModal, setShowPlanModal] = useState(false);
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
   const [activatingPlan, setActivatingPlan] = useState(false);
   const [paymentSuccess, setPaymentSuccess] = useState(false);
+
+  // Hydrate cached shell state strictly after mount to avoid SSR hydration mismatches
+  useEffect(() => {
+    try {
+      const s = localStorage.getItem('studiodesk_salon_info');
+      if (s) setSalon(JSON.parse(s));
+      const u = localStorage.getItem('studiodesk_user_info');
+      if (u) setUser(JSON.parse(u));
+      const sub = localStorage.getItem('studiodesk_subscription_info');
+      if (sub) setSubscription(JSON.parse(sub));
+    } catch {}
+  }, []);
 
   // Super Admin Impersonation Support Mode State
   const [impersonation, setImpersonation] = useState<{
@@ -199,9 +188,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     async function loadData() {
       try {
-        const [res, subRes, plansRes] = await Promise.all([
+        const [res, plansRes] = await Promise.all([
           fetch('/api/settings'),
-          fetch('/api/subscription').catch(() => null),
           fetch('/api/plans').catch(() => null),
         ]);
 
@@ -209,6 +197,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           router.push(`/login?returnUrl=${encodeURIComponent(pathname)}`);
           return;
         }
+
+        let detectedRole: string | null = null;
 
         if (res.ok) {
           const data = await res.json();
@@ -218,6 +208,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               slug: data.salon.slug,
               open_time: data.salon.open_time,
               close_time: data.salon.close_time,
+              logo_url: data.salon.logo_url || null,
             };
             setSalon(sInfo);
             try {
@@ -225,6 +216,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             } catch {}
           }
           if (data.user) {
+            detectedRole = data.user.role || null;
             setUser(data.user);
             try {
               localStorage.setItem('studiodesk_user_info', JSON.stringify(data.user));
@@ -232,13 +224,17 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           }
         }
 
-        if (subRes && subRes.ok) {
-          const subData = await subRes.json();
-          if (subData.subscription) {
-            setSubscription(subData.subscription);
-            try {
-              localStorage.setItem('studiodesk_subscription_info', JSON.stringify(subData.subscription));
-            } catch {}
+        // Only fetch owner subscription status when user is owner (prevents noisy 403 for staff role)
+        if (!detectedRole || detectedRole === 'owner') {
+          const subRes = await fetch('/api/subscription').catch(() => null);
+          if (subRes && subRes.ok) {
+            const subData = await subRes.json();
+            if (subData.subscription) {
+              setSubscription(subData.subscription);
+              try {
+                localStorage.setItem('studiodesk_subscription_info', JSON.stringify(subData.subscription));
+              } catch {}
+            }
           }
         }
 
@@ -262,6 +258,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           slug: e.detail.slug || prev?.slug || '',
           open_time: e.detail.open_time,
           close_time: e.detail.close_time,
+          logo_url: e.detail.logo_url !== undefined ? e.detail.logo_url : prev?.logo_url,
         }));
       } else {
         loadData();
@@ -298,34 +295,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   async function handleActivatePlan(planId: string) {
     setActivatingPlan(true);
-    try {
-      const res = await fetch('/api/subscription', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          planId,
-          paymentMethod: 'Instant UPI / Card Payment',
-          transactionId: `TXN-${Date.now()}`,
-        }),
-      });
-
-      const data = await res.json();
-      if (res.ok) {
-        setPaymentSuccess(true);
-        setTimeout(() => {
-          setPaymentSuccess(false);
-          setShowPlanModal(false);
-          // Refresh state
-          window.location.reload();
-        }, 1500);
-      } else {
-        alert(data.error || 'Failed to process plan subscription.');
-      }
-    } catch (err: any) {
-      alert(err.message || 'Payment processing failed.');
-    } finally {
-      setActivatingPlan(false);
-    }
+    setShowPlanModal(false);
+    setActivatingPlan(false);
+    router.push(`/app/subscription?plan=${encodeURIComponent(planId)}`);
   }
 
   async function handleLogout() {
@@ -345,12 +317,26 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     }
   }
 
+  const isStaffUser = user?.role === 'staff';
+  const visibleNavItems = navItems.filter((item) => !item.ownerOnly || !isStaffUser);
+  const currentOwnerOnlyItem = navItems.find(
+    (item) => item.ownerOnly && (pathname === item.href || pathname.startsWith(`${item.href}/`))
+  );
+  const waitingRoleForOwnerRoute = Boolean(!user && currentOwnerOnlyItem);
+  const blockedForStaffItem = isStaffUser ? currentOwnerOnlyItem : undefined;
+
   const isExpiredLockout = Boolean(
-    (!subscription?.isActive && (subscription?.isTrialExpired || (subscription as any)?.isSubscriptionExpired || subscription?.status === 'expired')) ||
-    (subscription?.subscriptionEndsAt && new Date(subscription.subscriptionEndsAt).getTime() <= Date.now() && !subscription?.isActive)
+    !pathname.startsWith('/app/subscription') &&
+      ((!subscription?.isActive &&
+        (subscription?.isTrialExpired ||
+          (subscription as any)?.isSubscriptionExpired ||
+          subscription?.status === 'expired')) ||
+        (subscription?.subscriptionEndsAt &&
+          new Date(subscription.subscriptionEndsAt).getTime() <= Date.now() &&
+          !subscription?.isActive))
   );
 
-  const lockedItem = navItems.find(
+  const lockedItem = visibleNavItems.find(
     (item) =>
       item.requiredFlag &&
       pathname.startsWith(item.href) &&
@@ -532,10 +518,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             </div>
             <div className="min-w-0">
               <span className="font-extrabold text-sm sm:text-base text-[#1F2937] dark:text-[#FFFFFF] tracking-tight block leading-tight truncate max-w-[140px] sm:max-w-xs">
-                {salon?.name || process.env.NEXT_PUBLIC_DEFAULT_SALON_NAME || 'Pari Beauty Studio - Branch 1'}
+                {salon?.name || 'Salon Workspace'}
               </span>
               <span className="text-[10px] sm:text-[11px] text-[#6B7280] dark:text-[#A0A8B8] hidden sm:block -mt-0.5 truncate">
-                Salon Business ERP
+                {isStaffUser ? 'Staff Workspace' : 'Salon Business ERP'}
               </span>
             </div>
           </Link>
@@ -592,10 +578,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                   </div>
                   <div className="min-w-0">
                     <span className="font-extrabold text-sm text-[#1F2937] dark:text-[#FFFFFF] block leading-tight truncate">
-                      {salon?.name || process.env.NEXT_PUBLIC_DEFAULT_SALON_NAME || 'Pari Beauty Studio - Branch 1'}
+                      {salon?.name || 'Salon Workspace'}
                     </span>
                     <span className="text-[10px] text-[#8C5E2E] dark:text-[#D4A77F] font-bold bg-[#F3F4F6] dark:bg-[#1C2230] px-1.5 py-0.5 rounded border border-[#E5E7EB] dark:border-[#2A2F3A]">
-                      Salon Owner ERP
+                      {isStaffUser ? 'Staff Panel' : 'Salon Owner ERP'}
                     </span>
                   </div>
                 </div>
@@ -613,7 +599,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 <div className="text-[10px] uppercase font-bold text-[#6B7280] dark:text-[#A0A8B8] tracking-wider px-2 mb-1.5">
                   Management Tools
                 </div>
-                {navItems.map((item) => {
+                {visibleNavItems.map((item) => {
                   const Icon = item.icon;
                   const isActive = pathname === item.href || (item.href !== '/app' && pathname.startsWith(item.href));
                   const isLocked = Boolean(
@@ -670,24 +656,26 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
             {/* Bottom Account & Sign Out */}
             <div className="shrink-0 pt-3 border-t border-[#E5E7EB] dark:border-[#2A2F3A] space-y-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  setShowPlanModal(true);
-                }}
-                className="w-full py-2 px-3 rounded-xl bg-[#F3F4F6] dark:bg-[#1C2230] hover:opacity-90 text-[#1F2937] dark:text-[#FFFFFF] border border-[#E5E7EB] dark:border-[#2A2F3A] text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
-              >
-                <Zap className="w-3.5 h-3.5 text-[#D4A77F]" />
-                <span>Subscription & Billing</span>
-              </button>
+              {!isStaffUser && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    setShowPlanModal(true);
+                  }}
+                  className="w-full py-2 px-3 rounded-xl bg-[#F3F4F6] dark:bg-[#1C2230] hover:opacity-90 text-[#1F2937] dark:text-[#FFFFFF] border border-[#E5E7EB] dark:border-[#2A2F3A] text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                >
+                  <Zap className="w-3.5 h-3.5 text-[#D4A77F]" />
+                  <span>Subscription & Billing</span>
+                </button>
+              )}
 
               <div className="p-2.5 rounded-xl bg-[#F8F9FA] dark:bg-[#141926] border border-[#E5E7EB] dark:border-[#2A2F3A]">
                 <div className="text-[10px] text-[#6B7280] dark:text-[#A0A8B8] uppercase font-bold">
-                  {user?.role === 'owner' ? 'Logged In Owner' : user?.role === 'manager' ? 'Logged In Manager' : 'Logged In User'}
+                  {user?.role === 'owner' ? 'Logged In Owner' : user?.role === 'staff' ? 'Logged In Staff' : 'Logged In User'}
                 </div>
                 <div className="text-xs font-bold text-[#1F2937] dark:text-[#FFFFFF] truncate mt-0.5">
-                  {user?.email || 'pari.branch1@gmail.com'}
+                  {user?.email || 'Loading...'}
                 </div>
               </div>
               <button
@@ -712,7 +700,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               Management
             </div>
             <nav className="space-y-0.5">
-              {navItems.map((item) => {
+              {visibleNavItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = pathname === item.href || (item.href !== '/app' && pathname.startsWith(item.href));
                 const isLocked = Boolean(
@@ -752,8 +740,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <div className="p-3 border-t border-[#E5E7EB] dark:border-[#2A2F3A] bg-[#F8F9FA] dark:bg-[#10141F] shrink-0">
             <div className="p-2.5 rounded-2xl bg-white dark:bg-[#141926] border border-[#E5E7EB] dark:border-[#2A2F3A] shadow-2xs">
               <div className="text-xs text-[#4B5563] dark:text-[#CBD5E1] mb-0.5 font-bold uppercase">Signed in as:</div>
-              <div className="text-sm font-semibold text-[#1F2937] dark:text-[#FFFFFF] truncate" title={user?.email || 'pari.branch1@gmail.com'}>
-                {user?.email || 'pari.branch1@gmail.com'}
+              <div className="text-sm font-semibold text-[#1F2937] dark:text-[#FFFFFF] truncate" title={user?.email || 'Account'}>
+                {user?.email || 'Loading...'}
               </div>
               <div className="text-xs text-emerald-700 dark:text-emerald-400 font-semibold mt-0.5 flex items-center gap-1">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 dark:bg-emerald-400"></span>
@@ -766,7 +754,59 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         {/* Main Content Viewport */}
         <main className="flex-1 overflow-x-hidden lg:overflow-y-auto p-2.5 xs:p-3.5 sm:p-6 lg:p-8 w-full max-w-full pb-6 sm:pb-8 touch-scroll">
           <div className="max-w-7xl mx-auto w-full">
-            {isExpiredLockout ? (
+            {waitingRoleForOwnerRoute ? (
+            <div className="py-20 flex flex-col items-center justify-center">
+              <div className="w-10 h-10 border-4 border-[#D4A77F] border-t-transparent rounded-full animate-spin"></div>
+              <p className="text-xs text-[#6B7280] dark:text-[#A0A8B8] mt-3 font-medium">Verifying permissions...</p>
+            </div>
+            ) : blockedForStaffItem ? (
+            <div className="max-w-xl mx-auto py-12 px-4 text-center">
+              <div className="bg-white dark:bg-[#141926] rounded-3xl border border-[#E5E7EB] dark:border-[#2A2F3A] p-8 shadow-xl">
+                <div className="w-16 h-16 rounded-2xl bg-amber-500/10 text-amber-600 dark:text-amber-400 mx-auto flex items-center justify-center mb-4">
+                  <Lock className="w-8 h-8" />
+                </div>
+                <span className="inline-block px-3 py-1 rounded-full bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-xs font-black uppercase tracking-wider mb-3">
+                  Owner Access Required
+                </span>
+                <h2 className="text-2xl font-black text-[#1F2937] dark:text-white tracking-tight">
+                  {blockedForStaffItem.name} is Restricted to Salon Owners
+                </h2>
+                <p className="text-sm text-[#6B7280] dark:text-[#A0A8B8] mt-2 leading-relaxed">
+                  You are signed in with a Staff role. Financial reports, WhatsApp marketing broadcasts, and subscription billing are managed by the Salon Owner.
+                </p>
+                <div className="mt-6">
+                  <Link
+                    href="/app"
+                    className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-[#D4A77F] hover:bg-[#B8905F] text-[#080B12] font-extrabold text-xs shadow-md transition-all"
+                  >
+                    Back to Dashboard
+                  </Link>
+                </div>
+              </div>
+            </div>
+            ) : isExpiredLockout && isStaffUser ? (
+            <div className="max-w-xl mx-auto py-12 px-4 text-center">
+              <div className="bg-white dark:bg-[#141926] rounded-3xl border-2 border-red-500/30 p-8 shadow-xl">
+                <div className="w-16 h-16 rounded-2xl bg-red-500/10 text-red-500 mx-auto flex items-center justify-center mb-4">
+                  <Clock className="w-8 h-8" />
+                </div>
+                <h2 className="text-2xl font-black text-[#1F2937] dark:text-white tracking-tight">
+                  Workspace Subscription Paused
+                </h2>
+                <p className="text-sm text-[#6B7280] dark:text-[#A0A8B8] mt-2 leading-relaxed">
+                  The trial or subscription for <strong>{salon?.name || 'your salon'}</strong> has expired. Please contact your Salon Owner to renew the plan on Subscription &amp; Plans.
+                </p>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="mt-6 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-500 text-xs font-bold cursor-pointer"
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span>Sign Out</span>
+                </button>
+              </div>
+            </div>
+            ) : isExpiredLockout ? (
             <div className="max-w-4xl mx-auto py-8">
               {/* Paywall Lockout Screen */}
               <div className="bg-white dark:bg-[#141926] rounded-3xl border-2 border-red-500/30 shadow-xl overflow-hidden">
@@ -925,7 +965,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-[#2A2F3A] mb-6 shrink-0">
                 <div>
                   <span className="text-[10px] font-black uppercase tracking-wider text-[#D4A77F]">
-                    StudioDesk Cloud Subscriptions
+                    SalonPro Cloud Subscriptions
                   </span>
                   <h3 className="text-xl font-black text-slate-900 dark:text-white">
                     Upgrade or Manage Your Subscription Plan
@@ -1037,7 +1077,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                   <span className="text-[10px] uppercase font-bold text-[#8C5E2E] dark:text-[#D4A77F]">Recommended Plan</span>
                   <div className="text-sm font-extrabold text-[#1F2937] dark:text-white">Upgrade to {planPrompt.requiredPlan || 'Pro'}</div>
                 </div>
-                <span className="text-xs font-black text-[#8C5E2E] dark:text-[#D4A77F]">₹999/month</span>
+                <span className="text-xs font-black text-[#8C5E2E] dark:text-[#D4A77F]">
+                  {(() => {
+                    const pro = availablePlans.find((p) => p.slug === 'pro');
+                    return pro ? `₹${Number(pro.price).toLocaleString('en-IN')}/month` : 'Upgrade Plan';
+                  })()}
+                </span>
               </div>
 
               <div className="flex items-center justify-end gap-2.5">

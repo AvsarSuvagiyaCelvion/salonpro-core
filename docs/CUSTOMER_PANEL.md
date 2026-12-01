@@ -166,7 +166,7 @@ The Customer Panel enables salon clients to discover salon services, select styl
 - `src/lib/rate-limit.ts`: Throttling booking submissions, customer PIN attempts, and profile edits.
 - `src/lib/storage.ts`: Storage path validation and Supabase Storage client for customer avatar uploads.
 - `src/lib/holidays.ts`: `checkDateHoliday` to disable closed holiday slots.
-- `src/proxy.ts`: Subdomain rewrite from `tenant.studiodeskapp.com/` to `/[slug]`.
+- `src/proxy.ts`: Whitelists `/api/salons` (exact public salon directory for `/portal`) and `/api/public/*`; rewrites `<slug>.<NEXT_PUBLIC_ROOT_DOMAIN>/` to `/[slug]`.
 
 ---
 

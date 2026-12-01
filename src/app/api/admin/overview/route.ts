@@ -11,6 +11,7 @@ export async function GET(request: Request) {
     // Execute all 8 platform analytical queries concurrently
     const [
       salonsCountRes,
+      activeSalonsCountRes,
       customersCountRes,
       appointmentsCountRes,
       staffCountRes,
@@ -20,6 +21,7 @@ export async function GET(request: Request) {
       recentAppointmentsRes,
     ] = await Promise.all([
       query(`SELECT COUNT(*) as count FROM salons`),
+      query(`SELECT COUNT(*) as count FROM salons WHERE is_active = true`),
       query(`SELECT COUNT(*) as count FROM customers`),
       query(`SELECT COUNT(*) as count FROM appointments`),
       query(`SELECT COUNT(*) as count FROM staff`),
@@ -31,6 +33,7 @@ export async function GET(request: Request) {
           s.name,
           s.slug,
           s.brand_color,
+          s.is_active,
           s.open_time,
           s.close_time,
           s.created_at,
@@ -77,6 +80,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       metrics: {
         totalSalons: parseInt(salonsCountRes.rows[0]?.count || '0', 10),
+        activeSalons: parseInt(activeSalonsCountRes.rows[0]?.count || '0', 10),
         totalCustomers: parseInt(customersCountRes.rows[0]?.count || '0', 10),
         totalAppointments: parseInt(appointmentsCountRes.rows[0]?.count || '0', 10),
         totalStaff: parseInt(staffCountRes.rows[0]?.count || '0', 10),

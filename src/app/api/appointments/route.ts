@@ -10,15 +10,6 @@ export async function GET(request: Request) {
     const auth = await requireTenant(request);
     if (auth.error) return auth.error;
 
-    if (auth.session.salonSlug === 'dixa-beauty-salon') {
-      const body = await request.json().catch(() => ({}));
-      return NextResponse.json({
-        success: true,
-        message: 'Appointment scheduled (Demo Simulation)',
-        appointment: { ...DEMO_APPOINTMENTS[0], ...body, id: `appt-demo-${Date.now()}` },
-      });
-    }
-
     // Static Demo Appointments
     if (auth.session.salonSlug === 'dixa-beauty-salon') {
       return NextResponse.json({

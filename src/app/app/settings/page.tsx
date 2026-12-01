@@ -1089,7 +1089,7 @@ export default function SettingsPage() {
             <div className="p-4 rounded-2xl bg-[#D4A77F]/10 border border-[#D4A77F]/20 text-xs space-y-1.5 text-neutral-700 dark:text-neutral-300">
               <div className="font-bold text-[#1F2937] dark:text-white flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-[#D4A77F]" />
-                <span>How StudioDesk formats your receipts:</span>
+                <span>How SalonPro formats your receipts:</span>
               </div>
               <ul className="list-disc pl-5 space-y-1 text-neutral-600 dark:text-neutral-400 text-[11px]">
                 <li>Every invoice sequence starts sequentially per salon and includes the current calendar year.</li>
@@ -1320,7 +1320,7 @@ export default function SettingsPage() {
                     </span>
                   </div>
                   <h3 className="text-sm font-bold text-neutral-900 dark:text-white">
-                    StudioDesk Gateway
+                    SalonPro Gateway
                   </h3>
                   <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-1 leading-relaxed">
                     Automated bulk broadcasts from verified platform gateway. Recharged at direct Meta cost (₹0.85/msg) via Razorpay.
@@ -1436,7 +1436,7 @@ export default function SettingsPage() {
                   <span>Managed Gateway Active</span>
                 </div>
                 <p className="text-[11px] leading-relaxed text-purple-700 dark:text-purple-300">
-                  Your marketing broadcasts and background receipts will be delivered via StudioDesk's verified Meta API gateway. You can recharge your marketing wallet at direct cost (₹0.85/credit) anytime under the Marketing tab.
+                  Your marketing broadcasts and background receipts will be delivered via SalonPro&apos;s verified Meta API gateway. You can recharge your marketing wallet at direct cost (₹0.85/credit) anytime under the Marketing tab.
                 </p>
               </div>
             )}

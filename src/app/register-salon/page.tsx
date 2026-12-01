@@ -36,7 +36,7 @@ import {
 import ThemeToggle from '@/components/landing/ThemeToggle';
 import { generateUpiQrDataUrl, buildGPayUrl, buildPhonePeUrl, buildPaytmUrl, buildUpiPayUrl } from '@/lib/upi';
 
-const PLATFORM_PAYMENT_DETAILS = {
+const DEFAULT_PLATFORM_PAYMENT_DETAILS = {
   platform_upi_id: '8320653782@okaxis',
   platform_upi_number: '8320653782',
   platform_account_name: 'Avsar Suvagiya',
@@ -75,6 +75,7 @@ export default function RegisterSalonPage() {
     plan: any;
     price: number;
   } | null>(null);
+  const [platformPaymentDetails, setPlatformPaymentDetails] = useState(DEFAULT_PLATFORM_PAYMENT_DETAILS);
   const [dynamicQrUrl, setDynamicQrUrl] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
@@ -83,10 +84,10 @@ export default function RegisterSalonPage() {
       if (showPaymentModal && showPaymentModal.price > 0) {
         try {
           const qr = await generateUpiQrDataUrl({
-            upiId: PLATFORM_PAYMENT_DETAILS.platform_upi_id,
-            name: PLATFORM_PAYMENT_DETAILS.platform_account_name || 'StudioDesk Platform',
+            upiId: platformPaymentDetails.platform_upi_id,
+            name: platformPaymentDetails.platform_account_name || 'SalonPro Platform',
             amount: showPaymentModal.price,
-            note: `${showPaymentModal.plan?.name || 'StudioDesk'} Plan`,
+            note: `${showPaymentModal.plan?.name || 'SalonPro'} Plan`,
           });
           setDynamicQrUrl(qr);
         } catch {
@@ -95,7 +96,7 @@ export default function RegisterSalonPage() {
       }
     }
     makeQr();
-  }, [showPaymentModal]);
+  }, [showPaymentModal, platformPaymentDetails]);
 
   useEffect(() => {
     // 1. Fetch available plans from DB
@@ -198,7 +199,17 @@ export default function RegisterSalonPage() {
         return;
       }
 
-      // 2. Paid Plan selected: Trigger Direct UPI / Google Pay Payment Step!
+      // 2. Paid Plan selected: Fetch live platform payment details & trigger Direct UPI / Google Pay Payment Step!
+      try {
+        const bankRes = await fetch('/api/subscription/bank-details');
+        if (bankRes.ok) {
+          const bankData = await bankRes.json();
+          if (bankData.paymentDetails) {
+            setPlatformPaymentDetails((prev) => ({ ...prev, ...bankData.paymentDetails }));
+          }
+        }
+      } catch {}
+
       const chosenPlan = plans.find((p) => p.id === selectedPlanId);
       const chosenPlanName = chosenPlan?.name || 'Selected Plan';
       const chosenPrice = Number(chosenPlan?.price || 0);
@@ -394,12 +405,12 @@ export default function RegisterSalonPage() {
                     <span className="text-[10px] text-neutral-400 block">Platform UPI ID:</span>
                     <div className="flex items-center justify-center sm:justify-start gap-2 mt-0.5">
                       <span className="font-mono font-black text-xs text-[#8C5E2E] dark:text-[#D4A77F] bg-[#D4A77F]/10 px-2 py-0.5 rounded-lg">
-                        {PLATFORM_PAYMENT_DETAILS.platform_upi_id}
+                        {platformPaymentDetails.platform_upi_id}
                       </span>
                       <button
                         type="button"
                         onClick={() => {
-                          navigator.clipboard.writeText(PLATFORM_PAYMENT_DETAILS.platform_upi_id);
+                          navigator.clipboard.writeText(platformPaymentDetails.platform_upi_id);
                           setCopiedKey('upi');
                           setTimeout(() => setCopiedKey(null), 2000);
                         }}
@@ -418,7 +429,7 @@ export default function RegisterSalonPage() {
                   <div>
                     <span className="text-[10px] text-neutral-400 block">PhonePe / GPay Number:</span>
                     <span className="font-mono font-bold text-xs text-[#1F2937] dark:text-white">
-                      {PLATFORM_PAYMENT_DETAILS.platform_upi_number}
+                      {platformPaymentDetails.platform_upi_number}
                     </span>
                   </div>
                 </div>
@@ -432,10 +443,10 @@ export default function RegisterSalonPage() {
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   <a
                     href={buildGPayUrl({
-                      upiId: PLATFORM_PAYMENT_DETAILS.platform_upi_id,
-                      name: PLATFORM_PAYMENT_DETAILS.platform_account_name,
+                      upiId: platformPaymentDetails.platform_upi_id,
+                      name: platformPaymentDetails.platform_account_name,
                       amount: showPaymentModal.price,
-                      note: `${showPaymentModal.plan?.name || 'StudioDesk'} Plan`,
+                      note: `${showPaymentModal.plan?.name || 'SalonPro'} Plan`,
                     })}
                     className="px-2.5 py-2 rounded-xl bg-white dark:bg-[#141926] border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 font-extrabold text-xs flex items-center justify-center gap-1.5 hover:border-[#D4A77F] transition-all shadow-2xs cursor-pointer active:scale-95"
                   >
@@ -443,10 +454,10 @@ export default function RegisterSalonPage() {
                   </a>
                   <a
                     href={buildPhonePeUrl({
-                      upiId: PLATFORM_PAYMENT_DETAILS.platform_upi_id,
-                      name: PLATFORM_PAYMENT_DETAILS.platform_account_name,
+                      upiId: platformPaymentDetails.platform_upi_id,
+                      name: platformPaymentDetails.platform_account_name,
                       amount: showPaymentModal.price,
-                      note: `${showPaymentModal.plan?.name || 'StudioDesk'} Plan`,
+                      note: `${showPaymentModal.plan?.name || 'SalonPro'} Plan`,
                     })}
                     className="px-2.5 py-2 rounded-xl bg-white dark:bg-[#141926] border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 font-extrabold text-xs flex items-center justify-center gap-1.5 hover:border-[#D4A77F] transition-all shadow-2xs cursor-pointer active:scale-95"
                   >
@@ -454,10 +465,10 @@ export default function RegisterSalonPage() {
                   </a>
                   <a
                     href={buildPaytmUrl({
-                      upiId: PLATFORM_PAYMENT_DETAILS.platform_upi_id,
-                      name: PLATFORM_PAYMENT_DETAILS.platform_account_name,
+                      upiId: platformPaymentDetails.platform_upi_id,
+                      name: platformPaymentDetails.platform_account_name,
                       amount: showPaymentModal.price,
-                      note: `${showPaymentModal.plan?.name || 'StudioDesk'} Plan`,
+                      note: `${showPaymentModal.plan?.name || 'SalonPro'} Plan`,
                     })}
                     className="px-2.5 py-2 rounded-xl bg-white dark:bg-[#141926] border border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100 font-extrabold text-xs flex items-center justify-center gap-1.5 hover:border-[#D4A77F] transition-all shadow-2xs cursor-pointer active:scale-95"
                   >
@@ -465,10 +476,10 @@ export default function RegisterSalonPage() {
                   </a>
                   <a
                     href={buildUpiPayUrl({
-                      upiId: PLATFORM_PAYMENT_DETAILS.platform_upi_id,
-                      name: PLATFORM_PAYMENT_DETAILS.platform_account_name,
+                      upiId: platformPaymentDetails.platform_upi_id,
+                      name: platformPaymentDetails.platform_account_name,
                       amount: showPaymentModal.price,
-                      note: `${showPaymentModal.plan?.name || 'StudioDesk'} Plan`,
+                      note: `${showPaymentModal.plan?.name || 'SalonPro'} Plan`,
                     })}
                     className="px-2.5 py-2 rounded-xl bg-[#D4A77F]/15 border border-[#D4A77F]/40 text-[#8C5E2E] dark:text-[#D4A77F] font-extrabold text-xs flex items-center justify-center gap-1 hover:bg-[#D4A77F]/25 transition-all shadow-2xs cursor-pointer active:scale-95"
                   >
@@ -488,19 +499,19 @@ export default function RegisterSalonPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-neutral-600 dark:text-neutral-300 pt-1">
                 <div>
                   <span className="text-neutral-400 block text-[10px]">Account Name:</span>
-                  <span className="font-bold">{PLATFORM_PAYMENT_DETAILS.platform_account_name}</span>
+                  <span className="font-bold">{platformPaymentDetails.platform_account_name}</span>
                 </div>
                 <div>
                   <span className="text-neutral-400 block text-[10px]">Bank:</span>
-                  <span className="font-bold">{PLATFORM_PAYMENT_DETAILS.platform_bank_name}</span>
+                  <span className="font-bold">{platformPaymentDetails.platform_bank_name}</span>
                 </div>
                 <div>
                   <span className="text-neutral-400 block text-[10px]">Account Number:</span>
-                  <span className="font-mono font-bold">{PLATFORM_PAYMENT_DETAILS.platform_account_number}</span>
+                  <span className="font-mono font-bold">{platformPaymentDetails.platform_account_number}</span>
                 </div>
                 <div>
                   <span className="text-neutral-400 block text-[10px]">IFSC Code:</span>
-                  <span className="font-mono font-bold">{PLATFORM_PAYMENT_DETAILS.platform_ifsc_code}</span>
+                  <span className="font-mono font-bold">{platformPaymentDetails.platform_ifsc_code}</span>
                 </div>
               </div>
             </div>
@@ -508,8 +519,8 @@ export default function RegisterSalonPage() {
             {/* Action Buttons */}
             <div className="space-y-3 pt-1">
               <a
-                href={`https://wa.me/${PLATFORM_PAYMENT_DETAILS.platform_support_whatsapp || '918320653782'}?text=${encodeURIComponent(
-                  `Hi, I have registered my salon "${salonName || registeredSalon.name}" and completed payment of ₹${showPaymentModal.price} for the ${showPaymentModal.plan?.name || registeredPlanName} plan on StudioDesk. Please verify and activate my subscription!`
+                href={`https://wa.me/${platformPaymentDetails.platform_support_whatsapp || '918320653782'}?text=${encodeURIComponent(
+                  `Hi, I have registered my salon "${salonName || registeredSalon.name}" and completed payment of ₹${showPaymentModal.price} for the ${showPaymentModal.plan?.name || registeredPlanName} plan on SalonPro. Please verify and activate my subscription!`
                 )}`}
                 target="_blank"
                 rel="noopener noreferrer"
@@ -561,7 +572,7 @@ export default function RegisterSalonPage() {
             Welcome, {ownerName}!
           </h1>
           <p className="text-xs sm:text-sm text-[#6B7280] dark:text-[#A0A8B8] mt-2 max-w-md mx-auto">
-            <strong className="text-[#1F2937] dark:text-white">{registeredSalon.name}</strong> is now live on StudioDesk Cloud. Your cloud POS, staff scheduler, and online booking engine are ready.
+            <strong className="text-[#1F2937] dark:text-white">{registeredSalon.name}</strong> is now live on SalonPro Cloud. Your cloud POS, staff scheduler, and online booking engine are ready.
           </p>
 
           <div className="mt-4 p-3 rounded-2xl bg-[#D4A77F]/10 border border-[#D4A77F]/30 text-xs font-bold text-[#8C5E35] dark:text-[#D4A77F] flex items-center justify-center gap-2">

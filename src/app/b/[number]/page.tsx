@@ -16,7 +16,7 @@ import { generateUpiQrDataUrl, buildGPayUrl, buildPhonePeUrl, buildPaytmUrl, bui
 import { QrCode, Smartphone, CheckCircle, ShieldCheck } from 'lucide-react';
 
 export const metadata = {
-  title: 'Tax Invoice - StudioDesk Luxury Billing',
+  title: 'Tax Invoice - SalonPro Luxury Billing',
   description: 'Verified Commercial Digital Salon Invoice & Tax Receipt',
 };
 
@@ -465,7 +465,7 @@ export default async function PublicBillPage({
                   Payment for this invoice has been fully authorized and recorded into the salon&apos;s ledger. No further settlement is required.
                 </p>
                 <div className="font-mono text-[11px] text-neutral-400 pt-1">
-                  Verified by StudioDesk Cloud ERP Core
+                  Verified by SalonPro Cloud ERP Core
                 </div>
               </div>
             )}
